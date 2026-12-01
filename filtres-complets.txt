@@ -11,10 +11,14 @@ twitch.tv##+js(twitch-videoad)
 ! === YouTube : emplacements publicitaires, pas la vidéo ===
 youtube.com###masthead-ad
 youtube.com##ytd-ad-slot-renderer
+youtube.com##ytd-rich-item-renderer:has(> ytd-ad-slot-renderer, > #content > ytd-ad-slot-renderer)
 youtube.com##ytd-display-ad-renderer
 youtube.com##ytd-promoted-video-renderer
 youtube.com##ytd-promoted-sparkles-web-renderer
+youtube.com##ytd-search-pyv-renderer
 youtube.com##ytd-video-masthead-ad-v3-renderer
 youtube.com##ytd-action-companion-ad-renderer
 youtube.com##ytd-in-feed-ad-layout-renderer
 m.youtube.com##ytm-promoted-video-renderer
+m.youtube.com##ytm-rich-item-renderer > ad-slot-renderer
+m.youtube.com##ytm-companion-slot[data-content-type] > ytm-companion-ad-renderer

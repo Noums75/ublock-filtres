@@ -28,7 +28,9 @@ L'abonnement ci-dessus ajoute la règle Twitch. Pour activer le script expérime
 
 Si le script ne s'active pas malgré cette configuration, ouvre **Mes filtres** et vérifie que la règle `twitch.tv##+js(twitch-videoad)` est présente et active (tu peux l'ajouter manuellement pour diagnostiquer). Après modification, applique les changements et recharge Twitch.
 
-**État des validations :** tests automatisés de syntaxe et simulation des requêtes réseau. **Aucun test de blocage en conditions réelles sur YouTube ou Twitch** n'a été effectué ; le site peut modifier ses mécanismes à tout moment.
+VAFT cherche brièvement un flux de secours sans pub à la résolution disponible la plus proche et avec un codec compatible. Si aucune source n'est disponible, le script filtre les segments publicitaires de la playlist d'origine. Une coupure peut alors subsister. La fin d'une coupure ne déclenche un rechargement du lecteur que si VAFT avait dû changer de codec.
+
+Les tests automatisés simulent les requêtes Twitch, les coupures publicitaires, les réponses lentes et la reprise de lecture. Le taux de blocage des pubs et la fluidité sur les sites réels restent à mesurer.
 
 ## 🔗 Si le bouton d'installation ne fonctionne pas
 

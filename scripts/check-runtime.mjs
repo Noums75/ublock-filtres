@@ -1,96 +1,343 @@
 #!/usr/bin/env node
-// Smoke tests du hook réseau VAFT exécutés sans navigateur ni requêtes externes.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Script } from 'node:vm';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Script, createContext } from 'node:vm';
 
 const source = readFileSync(new URL('../twitch/vaft-ublock-origin-corrige.js', import.meta.url), 'utf8');
 const header = 'twitch-videoad.js text/javascript\n';
 assert.ok(source.startsWith(header), 'En-tête uBlock Origin invalide');
-new Script(source.slice(header.length), { filename: 'vaft-ublock-origin-corrige.js' });
+const scriptlet = new Script(source.slice(header.length), { filename: 'vaft-ublock-origin-corrige.js' });
 
-function extract(begin, end) {
-    const start = source.indexOf(begin);
-    const stop = source.indexOf(end, start);
-    assert.ok(start >= 0 && stop > start, 'Fonction introuvable : ' + begin);
-    return source.slice(start, stop);
-}
+const gql = 'https://gql.twitch.tv/gql';
+const masterUrl = 'https://usher.ttvnw.net/api/v2/channel/hls/fixture.m3u8';
+const nativeUrl = 'https://video.example/native/index.m3u8?signature=primary';
+const hevcUrl = 'https://video.example/native/hevc.m3u8';
+const backupUrl = 'https://usher.ttvnw.net/api/v2/channel/hls/backup/index.m3u8';
+const live = '#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:42\n#EXTINF:2.0,live\nclip.m4s\n';
+const alternate = '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:2.0,\nclip.m4s\n#EXT-X-TWITCH-PREFETCH:next.m4s\n';
+const ad = live + '#EXT-X-DATERANGE:ID="stitched-ad-1",X-TV-TWITCH-AD-URL="https://ads.example/"\n' +
+    '#EXTINF:2.0,Advertisement\n#EXT-X-BYTERANGE:256@0\nad.m4s\n#EXT-X-TWITCH-PREFETCH:ad-next.m4s\n';
+const avc = '#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720,FRAME-RATE=60,CODECS="avc1.4D401F,mp4a.40.2"\n';
+const hevc = '#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1280x720,FRAME-RATE=60,CODECS="hvc1.1.6.L120,mp4a.40.2"\n';
+const nativeMaster = '#EXTM3U\n#EXT-X-SESSION-DATA:DATA-ID="SERVER-TIME",VALUE="1733484671.2"\n' + avc + nativeUrl + '\n';
+const backupMaster = '#EXTM3U\n' + hevc + 'hevc.m3u8\n' +
+    avc.replace('FRAME-RATE=60', 'FRAME-RATE=30') + '30fps.m3u8\n' + avc + 'backup/index.m3u8\n';
+const token = type => Response.json({
+    data: { streamPlaybackAccessToken: { signature: type, value: 'fixture' } }
+});
+const playerType = options => JSON.parse(options.body).variables.playerType;
 
-const hookSource = extract('    function hookFetch() {', '    function onContentLoaded() {');
-const calls = [];
-const events = [];
-const warnings = [];
-const fakeWindow = {
-    fetch(...args) {
-        calls.push(args);
-        return Promise.resolve({ ok: true });
+function createRuntime(route, { withPlayer = false } = {}) {
+    const calls = [];
+    const toPage = [];
+    const toWorker = [];
+    const warnings = [];
+    const playerActions = [];
+    const location = new URL('https://www.twitch.tv/fixture');
+    const blobLocation = 'blob:' + location.origin;
+    const blobs = new Map();
+    const timers = new Map();
+    let now = 100000;
+    let timerId = 0;
+    let blobId = 0;
+
+    class TestDate extends Date {
+        static now() { return now; }
     }
-};
-const factory = new Function(
-    'window', 'URL', 'Headers', 'Request', 'location', 'postTwitchWorkerMessage', 'console',
-    `
-    let GQLDeviceID = null;
-    let ClientVersion = null;
-    let ClientSession = null;
-    let ClientIntegrityHeader = null;
-    let AuthorizationHeader = undefined;
-    const ForceAccessTokenPlayerType = 'popout';
-    ${hookSource}
-    hookFetch();
-    return {
-        snapshot: () => ({ GQLDeviceID, ClientVersion, ClientSession, ClientIntegrityHeader, AuthorizationHeader })
+    class TestURL extends URL {
+        static createObjectURL(blob) {
+            const url = blobLocation + '/' + ++blobId;
+            blobs.set(url, blob.text);
+            return url;
+        }
+        static revokeObjectURL(url) { blobs.delete(url); }
+    }
+    class TestBlob {
+        constructor(parts) { this.text = parts.join(''); }
+    }
+    class TestXHR {
+        open(_, url) { this.url = url; }
+        overrideMimeType() {}
+        send() { this.responseText = blobs.get(this.url); }
+    }
+
+    async function network(input, options) {
+        const url = input instanceof Request ? input.url : String(input);
+        calls.push({ url, options });
+        return await route(url, options);
+    }
+
+    const globals = {
+        URL: TestURL, URLSearchParams, Request, Response, Headers, AbortSignal, AbortController,
+        Date: TestDate, fetch: network,
+        console: { log() {}, warn(...args) { warnings.push(args); }, error: console.error },
+        setTimeout(callback, delay) {
+            const id = ++timerId;
+            timers.set(id, { callback, at: now + delay });
+            return id;
+        },
+        clearTimeout(id) { timers.delete(id); }
     };
-    `
-);
-const instance = factory(
-    fakeWindow, URL, Headers, Request,
-    { href: 'https://www.twitch.tv/channel' },
-    (key, value) => events.push([key, value]),
-    { log() {}, warn(...args) { warnings.push(args); } }
-);
+    class NativeWorker {
+        constructor(url) {
+            this.pageListeners = [];
+            this.workerListeners = [];
+            const scope = createContext({
+                ...globals,
+                location: new TestURL(url),
+                XMLHttpRequest: TestXHR,
+                addEventListener: (_, listener) => this.workerListeners.push(listener),
+                postMessage: data => {
+                    toPage.push(data);
+                    queueMicrotask(() => this.pageListeners.forEach(listener => listener({ data })));
+                }
+            });
+            scope.self = scope;
+            new Script(blobs.get(url), { filename: 'generated-vaft-worker.js' }).runInContext(scope);
+            this.fetch = (input, options) => scope.fetch(input, options);
+        }
+        addEventListener(_, listener) { this.pageListeners.push(listener); }
+        postMessage(data) {
+            toWorker.push(data);
+            queueMicrotask(() => this.workerListeners.forEach(listener => listener({ data })));
+        }
+        terminate() {}
+    }
 
-await fakeWindow.fetch('https://gql.twitch.tv/gql');
-assert.equal(calls.length, 1, 'fetch sans init a échoué');
-
-await fakeWindow.fetch('https://gql.twitch.tv/gql', {
-    headers: [['X-Device-Id', 'dev1'], ['Client-Version', 'v1']]
-});
-assert.equal(instance.snapshot().GQLDeviceID, 'dev1');
-assert.equal(instance.snapshot().ClientVersion, 'v1');
-
-await fakeWindow.fetch(new Request('https://gql.twitch.tv/gql', {
-    headers: { Authorization: 'OAuth test' }
-}), { headers: new Headers({ 'Client-Session-Id': 'session1' }) });
-assert.equal(instance.snapshot().ClientSession, 'session1');
-assert.equal(instance.snapshot().AuthorizationHeader, 'OAuth test');
-
-const original = {
-    headers: { 'Client-Version': 'v1' },
-    body: JSON.stringify({
-        operationName: 'PlaybackAccessToken',
-        variables: { playerType: 'site' }
-    })
-};
-await fakeWindow.fetch('https://gql.twitch.tv/gql', original);
-assert.equal(JSON.parse(original.body).variables.playerType, 'site', 'Objet appelant modifié');
-assert.equal(JSON.parse(calls.at(-1)[1].body).variables.playerType, 'popout', 'Réécriture du playerType absente');
-
-await fakeWindow.fetch('https://not-twitch.example/gql', {
-    headers: { 'X-Device-Id': 'evil' }
-});
-assert.equal(instance.snapshot().GQLDeviceID, 'dev1', 'Interception hors de Twitch');
-
-await fakeWindow.fetch('https://gql.twitch.tv/gql', {
-    headers: new Headers(),
-    body: 'invalid PlaybackAccessToken JSON'
-});
-assert.equal(warnings.length, 1, 'JSON invalide sans avertissement');
-assert.ok(events.some(([name]) => name === 'UpdateDeviceId'));
-assert.ok(events.some(([name]) => name === 'UpdateClientVersion'));
-
-const timeSource = extract('    function getServerTimeFromM3u8(', '    function replaceServerTimeInM3u8(');
-for (const flag of [false, true]) {
-    const getTime = new Function('V2API', timeSource + '\nreturn getServerTimeFromM3u8;')(flag);
-    assert.equal(getTime('#EXTM3U\n#EXTINF:3.0,'), null, 'Balise SERVER-TIME facultative');
+    const video = { currentTime: 10, paused: false, readyState: 4 };
+    const player = {
+        core: { state: { path: masterUrl, bufferedPosition: 15 } },
+        status: 'Playing',
+        getHTMLVideoElement: () => video,
+        getState() { return this.status; },
+        getBufferDuration: () => 0.5,
+        isPaused: () => video.paused,
+        pause() { playerActions.push('pause'); },
+        play() { playerActions.push('play'); }
+    };
+    const mediaState = {
+        props: { content: { type: 'live' } },
+        setInitialPlaybackSettings() {},
+        setSrc() { playerActions.push('reload'); }
+    };
+    const react = {
+        stateNode: { setPlayerActive() {}, props: { mediaPlayerInstance: player } },
+        child: { stateNode: mediaState }
+    };
+    const root = { _reactRootContainer: { _internalRoot: { current: react } } };
+    const document = {
+        location,
+        readyState: 'loading',
+        querySelector(selector) {
+            if (!withPlayer) return null;
+            if (selector === '#root') return root;
+            if (selector === 'video') return video;
+            return null;
+        }
+    };
+    const page = createContext({ ...globals, document, location, Worker: NativeWorker, Blob: TestBlob, addEventListener() {} });
+    page.window = page;
+    scriptlet.runInContext(page);
+    const worker = new page.Worker(TestURL.createObjectURL(new TestBlob(['/* Synthetic Twitch worker */'])));
+    return {
+        page, worker, calls, toPage, toWorker, warnings, video, player, playerActions,
+        advance(ms) {
+            now += ms;
+            for (const [id, timer] of timers) {
+                if (timer.at > now) continue;
+                timers.delete(id);
+                timer.callback();
+            }
+        }
+    };
 }
-console.log('OK: hook fetch VAFT (6 scénarios), headers Request, isolement du domaine, réponse JSON, parsing des playlists.');
+
+async function until(predicate) {
+    for (let attempt = 0; attempt < 300; attempt++) {
+        if (predicate()) return;
+        await sleep(2);
+    }
+    assert.fail('Le hook réseau n’a pas émis la requête attendue');
+}
+
+async function text(fetchPromise) {
+    return (await fetchPromise).text();
+}
+
+{
+    const runtime = createRuntime(() => new Response(null));
+    await runtime.page.fetch(gql);
+    await runtime.page.fetch(new Request(gql, {
+        headers: { Authorization: 'OAuth fixture', 'X-Device-Id': 'dev1' }
+    }), { headers: new Headers({ 'Client-Session-Id': 'session1' }) });
+    await runtime.page.fetch(gql, { headers: [['Client-Version', 'v1']] });
+    await runtime.page.fetch('https://not-twitch.example/gql', { headers: { 'X-Device-Id': 'outside' } });
+    await runtime.page.fetch('https://gql.twitch.tv:8443/gql', { headers: { 'X-Device-Id': 'outside' } });
+    assert.deepEqual(runtime.toWorker.map(({ key, value }) => [key, value]), [
+        ['UpdateDeviceId', 'dev1'], ['UpdateClientSession', 'session1'],
+        ['UpdateAuthorizationHeader', 'OAuth fixture'], ['UpdateClientVersion', 'v1']
+    ]);
+
+    const request = { body: JSON.stringify([
+        { operationName: 'PlaybackAccessToken_Template', variables: { isLive: true, playerType: 'site' } },
+        { operationName: 'PlaybackAccessToken', variables: { isVod: true, playerType: 'site' } },
+        { operationName: 'OtherOperation', variables: { playerType: 'site' } }
+    ]) };
+    await runtime.page.fetch(gql, request);
+    assert.deepEqual(JSON.parse(runtime.calls.at(-1).options.body).map(op => op.variables.playerType), ['popout', 'site', 'site']);
+    assert.equal(JSON.parse(request.body)[0].variables.playerType, 'site', 'Requête appelante modifiée');
+    await runtime.page.fetch(gql, { body: 'invalid PlaybackAccessToken JSON' });
+    assert.equal(runtime.warnings.length, 1);
+}
+
+{
+    const rotatedUrl = nativeUrl.replace('primary', 'rotated');
+    const freshMaster = nativeMaster.replace('1733484671.2', '1733484676.1').replace(nativeUrl, rotatedUrl);
+    const runtime = createRuntime(url => new Response(
+        url === masterUrl ? nativeMaster : url.startsWith(masterUrl + '?') ? freshMaster : live,
+        { headers: { 'Content-Type': 'application/vnd.apple.mpegurl', 'X-Fixture': 'origin' } }
+    ));
+    assert.equal(await text(runtime.worker.fetch(masterUrl)), nativeMaster);
+    assert.equal(await text(runtime.worker.fetch(new Request(masterUrl + '?sig=fresh&parent_domains=example'))), freshMaster);
+    const nativeResponse = await runtime.worker.fetch(new URL(rotatedUrl));
+    assert.equal(nativeResponse.headers.get('X-Fixture'), 'origin', 'Les réponses sans pub restent intactes');
+    assert.equal(await nativeResponse.text(), live);
+    assert.deepEqual(runtime.calls.map(call => call.url), [masterUrl, masterUrl + '?sig=fresh', rotatedUrl],
+        'Le chargement du direct ne déclenche aucune requête supplémentaire');
+}
+
+{
+    let primary = ad;
+    let finishBackup;
+    const runtime = createRuntime((url, options) => {
+        if (url === gql) return token(playerType(options));
+        if (url === masterUrl) return new Response(nativeMaster);
+        if (url.startsWith(masterUrl + '?sig=')) return new Response(backupMaster);
+        if (url.startsWith(nativeUrl)) return new Response(primary);
+        assert.equal(url, backupUrl, 'Le flux de secours conserve le codec, la résolution et la fréquence');
+        if (finishBackup) return new Response(alternate);
+        return new Promise(resolve => { finishBackup = () => resolve(new Response(alternate)); });
+    });
+    await runtime.worker.fetch(masterUrl);
+    const polls = [
+        text(runtime.worker.fetch(new Request(nativeUrl))),
+        text(runtime.worker.fetch(nativeUrl + '&_HLS_msn=42&_HLS_part=0'))
+    ];
+    await until(() => finishBackup && runtime.calls.filter(call => call.url.startsWith(nativeUrl)).length === 2);
+    finishBackup();
+    const [first, second] = await Promise.all(polls);
+    assert.equal(first, second, 'Les lectures simultanées partagent une recherche');
+    assert.match(first, /https:\/\/usher\.ttvnw\.net\/api\/v2\/channel\/hls\/backup\/clip\.m4s/);
+    assert.match(first, /URI="https:\/\/usher\.ttvnw\.net\/api\/v2\/channel\/hls\/backup\/init\.mp4"/);
+    assert.match(first, /#EXT-X-TWITCH-PREFETCH:https:\/\/usher\.ttvnw\.net\/api\/v2\/channel\/hls\/backup\/next\.m4s/);
+    assert.equal(runtime.calls.filter(call => call.url === backupUrl).length, 1);
+    assert.equal(await text(runtime.worker.fetch(nativeUrl)), first);
+    assert.equal(runtime.calls.filter(call => call.url === gql).length, 1, 'Réutilise le manifeste de secours');
+    assert.equal(runtime.toPage.filter(event => event.key === 'UpdateAdBlockBanner').length, 1);
+    primary = live;
+    assert.equal(await text(runtime.worker.fetch(nativeUrl)), live);
+    assert.equal(runtime.toPage.at(-1).hasAds, false);
+    assert.ok(!runtime.toPage.some(event => event.key === 'ReloadPlayer'), 'Reprise sans rechargement à codec identique');
+}
+
+{
+    const attempted = [];
+    let completeSlowToken;
+    const runtime = createRuntime((url, options) => {
+        if (url === gql) {
+            const type = playerType(options);
+            attempted.push(type);
+            return type === 'embed' ? new Promise(resolve => { completeSlowToken = resolve; }) : token(type);
+        }
+        if (url === masterUrl) return new Response(nativeMaster);
+        if (url.startsWith(masterUrl + '?sig=')) return new Response(backupMaster);
+        if (url === nativeUrl) return new Response(ad);
+        if (url === backupUrl) return new Response(alternate);
+        return new Response(url.startsWith('data:video/mp4') ? 'placeholder' : 'stream');
+    });
+    await runtime.worker.fetch(masterUrl);
+    const slow = text(runtime.worker.fetch(nativeUrl));
+    await until(() => completeSlowToken);
+    runtime.advance(1500);
+    const filtered = await slow;
+    assert.match(filtered, /#EXT-X-MEDIA-SEQUENCE:42/);
+    assert.match(filtered, /#EXTINF:2\.0,live/);
+    assert.doesNotMatch(filtered, /TWITCH-PREFETCH|ads\.example/);
+    const adSegmentUrl = 'https://video.example/native/ad.m4s';
+    const adSegment = new Request(adSegmentUrl, { headers: { Range: 'bytes=0-255' } });
+    assert.equal(await text(runtime.worker.fetch(adSegment)), 'placeholder');
+    assert.equal(await text(runtime.worker.fetch(adSegmentUrl, { headers: { Range: 'bytes=256-511' } })), 'stream');
+    assert.equal(await text(runtime.worker.fetch('https://video.example/native/clip.m4s')), 'stream');
+
+    await runtime.worker.fetch(nativeUrl);
+    assert.deepEqual(attempted, ['embed'], 'Évite une nouvelle recherche durant le délai de reprise');
+    runtime.advance(600);
+    assert.match(await text(runtime.worker.fetch(nativeUrl)), /backup\/clip\.m4s/);
+    assert.deepEqual(attempted, ['embed', 'popout'], 'Une source lente ne bloque pas la suivante');
+    completeSlowToken(token('embed'));
+}
+
+{
+    let primary = ad;
+    let slowSignal;
+    const runtime = createRuntime((url, options) => {
+        if (url === gql) return token(playerType(options));
+        if (url === masterUrl) return new Response(nativeMaster);
+        if (url.startsWith(masterUrl + '?sig=')) return new Response(backupMaster);
+        if (url === nativeUrl) return new Response(primary);
+        return new Promise((_, reject) => {
+            slowSignal = options.signal;
+            slowSignal.addEventListener('abort', () => reject(slowSignal.reason), { once: true });
+        });
+    });
+    await runtime.worker.fetch(masterUrl);
+    const pending = text(runtime.worker.fetch(nativeUrl));
+    await until(() => slowSignal);
+    primary = live;
+    assert.equal(await text(runtime.worker.fetch(nativeUrl)), live);
+    assert.equal(slowSignal.aborted, true, 'La fin de la coupure annule le flux de secours en cours');
+    assert.doesNotMatch(await pending, /TWITCH-PREFETCH/);
+    assert.ok(!runtime.toPage.some(event => event.hasAds), 'Une réponse obsolète ne réactive pas la coupure');
+}
+
+{
+    let primary = ad;
+    const masterWithHevc = nativeMaster + hevc + hevcUrl + '\n';
+    const runtime = createRuntime((url, options) => {
+        if (url === gql) return token(playerType(options));
+        if (url === masterUrl) return new Response(masterWithHevc);
+        if (url.startsWith(masterUrl + '?sig=')) return new Response('#EXTM3U\n' + avc + 'backup/index.m3u8\n');
+        if (url === nativeUrl || url === hevcUrl) return new Response(primary);
+        if (url === backupUrl) return new Response(alternate);
+        assert.fail('Flux inattendu : ' + url);
+    }, { withPlayer: true });
+    assert.equal(await text(runtime.worker.fetch(masterUrl)), masterWithHevc);
+    await Promise.all([runtime.worker.fetch(hevcUrl), runtime.worker.fetch(hevcUrl)]);
+    assert.deepEqual(runtime.playerActions, ['reload', 'play'], 'Une seule bascule de codec');
+    assert.doesNotMatch(await text(runtime.worker.fetch(masterUrl)), /hvc1/);
+    assert.match(await text(runtime.worker.fetch(nativeUrl)), /backup\/clip\.m4s/);
+    primary = live;
+    await runtime.worker.fetch(nativeUrl);
+    assert.deepEqual(runtime.playerActions, ['reload', 'play', 'reload', 'play']);
+    assert.equal(await text(runtime.worker.fetch(masterUrl)), masterWithHevc, 'Restaure le codec d’origine');
+}
+
+{
+    const runtime = createRuntime(() => new Response(null), { withPlayer: true });
+    for (let sample = 0; sample < 5; sample++) {
+        runtime.video.currentTime += 0.3;
+        runtime.advance(600);
+    }
+    assert.deepEqual(runtime.playerActions, [], 'Une lecture qui avance reste fluide même avec une petite réserve');
+    runtime.player.status = 'Buffering';
+    for (let sample = 0; sample < 4; sample++) runtime.advance(600);
+    assert.deepEqual(runtime.playerActions, ['pause', 'play'], 'Le lecteur ne redémarre qu’après un gel persistant');
+    for (let sample = 0; sample < 40; sample++) runtime.advance(600);
+    assert.deepEqual(runtime.playerActions, ['pause', 'play', 'reload', 'play'], 'Un gel durable déclenche un seul rechargement');
+    runtime.video.paused = true;
+    for (let sample = 0; sample < 20; sample++) runtime.advance(600);
+    assert.deepEqual(runtime.playerActions, ['pause', 'play', 'reload', 'play'], 'La pause manuelle est respectée');
+}
+
+console.log('OK: requêtes Twitch, flux de secours, délais, codecs et reprise du lecteur simulés.');
