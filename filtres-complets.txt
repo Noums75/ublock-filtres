@@ -11,7 +11,9 @@ twitch.tv##+js(twitch-videoad)
 ! === YouTube : emplacements publicitaires, pas la vidéo ===
 youtube.com###masthead-ad
 youtube.com##ytd-ad-slot-renderer
-youtube.com##ytd-rich-item-renderer:has(> ytd-ad-slot-renderer, > #content > ytd-ad-slot-renderer)
+youtube.com##ytd-rich-item-renderer:has(ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer, .badge-style-type-ad)
+youtube.com##yt-lockup-view-model:has(a[href*="/redirect?event=video_ads"], a[href^="https://www.google.com/aclk?"], a[href^="https://www.googleadservices.com/pagead/aclk?"])
+youtube.com##ytd-rich-item-renderer:has(a[href*="/redirect?event=video_ads"], a[href^="https://www.google.com/aclk?"], a[href^="https://www.googleadservices.com/pagead/aclk?"])
 youtube.com##ytd-display-ad-renderer
 youtube.com##ytd-promoted-video-renderer
 youtube.com##ytd-promoted-sparkles-web-renderer
@@ -20,5 +22,5 @@ youtube.com##ytd-video-masthead-ad-v3-renderer
 youtube.com##ytd-action-companion-ad-renderer
 youtube.com##ytd-in-feed-ad-layout-renderer
 m.youtube.com##ytm-promoted-video-renderer
-m.youtube.com##ytm-rich-item-renderer > ad-slot-renderer
+m.youtube.com##ytm-rich-item-renderer:has(ad-slot-renderer, ytm-promoted-video-renderer)
 m.youtube.com##ytm-companion-slot[data-content-type] > ytm-companion-ad-renderer

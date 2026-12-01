@@ -17,7 +17,7 @@ assert.equal(new Set(youtube).size, youtube.length, 'Doublons YouTube');
 assert.equal(new Set(combined).size, combined.length, 'Doublons liste combinée');
 assert.deepEqual(combined, [...twitch, ...youtube], 'La liste complète doit réunir Twitch et YouTube seulement');
 for (const rule of [...youtube, ...optional]) {
-    assert.match(rule, /^(?:youtube\.com|m\.youtube\.com)##(?:#|\.|ytd-|ytm-)/,
+    assert.match(rule, /^(?:youtube\.com|m\.youtube\.com)##(?:#|\.|ytd-|ytm-|yt-lockup-view-model:has\()/,
       'Règle non cosmétique ou domaine inattendu : ' + rule);
     assert.doesNotMatch(rule, /\+js\(|googlevideo|#movie_player|#player-ads|ytp-ad|playerResponse|ytInitialPlayerResponse/i,
       'Interception vidéo ou règle risquée : ' + rule);
