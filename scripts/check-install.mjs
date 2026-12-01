@@ -11,9 +11,11 @@ const youtube = file('youtube/youtube-filters.txt');
 const resource = file('twitch/vaft-ublock-origin-corrige.js');
 const rawList = 'https://raw.githubusercontent.com/Noums75/ublock-filtres/main/filtres-complets.txt';
 const rawResource = 'https://raw.githubusercontent.com/Noums75/ublock-filtres/main/twitch/vaft-ublock-origin-corrige.js';
+const surveyResource = 'https://raw.githubusercontent.com/Noums75/ublock-filtres/main/youtube/skip-surveys.js';
 
 assert.ok(readme.startsWith('# ✨ StreamClean uBO'));
 assert.ok(readme.includes(rawList) && readme.includes(rawResource));
+assert.ok(readme.includes(surveyResource), 'Adresse de la ressource YouTube manquante');
 assert.ok(readme.includes('userResourcesLocation'));
 assert.doesNotMatch(readme, /actuellement privé|une fois le dépôt rendu public/i);
 const links = [...readme.matchAll(/https:\/\/subscribe\.adblockplus\.org\/\?[^)\s]+/g)];

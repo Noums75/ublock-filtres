@@ -1,9 +1,11 @@
 ! Title: StreamClean uBO - YouTube
-! Description: Masquage d'emplacements publicitaires, sans interception vidéo
+! Description: Filtres publicitaires et gestion des enquêtes du lecteur
 ! Homepage: https://github.com/Noums75/ublock-filtres
 ! Expires: 1 day
 ! Conserver les listes officielles uBlock Origin activées.
 ! Ne pas installer en doublon avec filtres-complets.txt.
+! Le script d'enquête requiert la ressource YouTube dans userResourcesLocation.
+youtube.com##+js(streamclean-skip-surveys)
 youtube.com###masthead-ad
 youtube.com##ytd-ad-slot-renderer
 youtube.com##ytd-rich-item-renderer:has(ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer, .badge-style-type-ad)

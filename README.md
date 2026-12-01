@@ -10,7 +10,15 @@
 1. **Installe [uBlock Origin sur Firefox](https://addons.mozilla.org/fr/firefox/addon/ublock-origin/)**, si nécessaire.
 2. **[✅ AJOUTER STREAMCLEAN À UBLOCK ORIGIN](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2FNoums75%2Fublock-filtres%2Fmain%2Ffiltres-complets.txt&title=StreamClean%20uBO%20-%20YouTube%20et%20Twitch)** — accepte l'abonnement proposé par l'extension.
 
-**Pour YouTube, c'est terminé.** StreamClean masque des emplacements publicitaires ; les publicités intégrées aux vidéos sont principalement prises en charge par les listes officielles d'uBlock Origin. Garde-les activées et à jour.
+Les filtres d'emplacements publicitaires YouTube s'activent dès l'abonnement. Pour les publicités intégrées aux vidéos, garde les listes officielles d'uBlock Origin actives et à jour.
+
+### Ignorer les enquêtes dans le lecteur YouTube
+
+Dans le tableau de bord uBlock Origin, ouvre **Paramètres**, coche **« Je suis un utilisateur avancé »**, puis clique sur la roue dentée. Ajoute cette adresse à **userResourcesLocation** en conservant les autres URL déjà présentes.
+
+    https://raw.githubusercontent.com/Noums75/ublock-filtres/main/youtube/skip-surveys.js
+
+Enregistre, actualise ta liste StreamClean et recharge YouTube. Dès que YouTube affiche le bouton **Ignorer l'enquête**, le script l'active pour laisser la vidéo reprendre.
 
 ### 🟣 Pour Twitch : une étape de plus
 
