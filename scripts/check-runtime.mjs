@@ -4,10 +4,12 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Script, createContext } from 'node:vm';
 
-const source = readFileSync(new URL('../twitch/vaft-ublock-origin-corrige.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../twitch/vaft-ublock-origin-corrige.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const header = 'twitch-videoad.js text/javascript\n';
 assert.ok(source.startsWith(header), 'En-tête uBlock Origin invalide');
-const scriptlet = new Script(source.slice(header.length), { filename: 'vaft-ublock-origin-corrige.js' });
+// Comme uBlock Origin, arrêter la lecture de la ressource à la première ligne vide.
+const [resource] = source.split(/\n[ \t]*\n/, 1);
+const scriptlet = new Script(resource.slice(header.length), { filename: 'vaft-ublock-origin-corrige.js' });
 
 const gql = 'https://gql.twitch.tv/gql';
 const masterUrl = 'https://usher.ttvnw.net/api/v2/channel/hls/fixture.m3u8';
@@ -166,18 +168,39 @@ async function text(fetchPromise) {
 }
 
 {
-    const runtime = createRuntime(() => new Response(null));
+    const runtime = createRuntime(url => {
+        if (url === masterUrl) return new Response(nativeMaster);
+        if (url === nativeUrl) return new Response(ad);
+        return new Response(null, { status: 503 });
+    });
     await runtime.page.fetch(gql);
+    await runtime.page.fetch(gql, { headers: [['X-Device-Id', 'dev1']] });
     await runtime.page.fetch(new Request(gql, {
-        headers: { Authorization: 'OAuth fixture', 'X-Device-Id': 'dev1' }
-    }), { headers: new Headers({ 'Client-Session-Id': 'session1' }) });
-    await runtime.page.fetch(gql, { headers: [['Client-Version', 'v1']] });
+        headers: { Authorization: 'OAuth fixture', 'Client-Session-Id': 'session1', 'Client-Version': 'v1' }
+    }));
     await runtime.page.fetch('https://not-twitch.example/gql', { headers: { 'X-Device-Id': 'outside' } });
     await runtime.page.fetch('https://gql.twitch.tv:8443/gql', { headers: { 'X-Device-Id': 'outside' } });
-    assert.deepEqual(runtime.toWorker.map(({ key, value }) => [key, value]), [
-        ['UpdateDeviceId', 'dev1'], ['UpdateClientSession', 'session1'],
-        ['UpdateAuthorizationHeader', 'OAuth fixture'], ['UpdateClientVersion', 'v1']
-    ]);
+    assert.deepEqual(runtime.toWorker, [], 'Les en-têtes de session ne doivent pas être diffusés aux workers');
+    assert.equal(runtime.page.AuthorizationHeader, undefined, 'La session reste privée au script');
+    await runtime.worker.fetch(masterUrl);
+    await runtime.worker.fetch(nativeUrl);
+    assert.equal(runtime.calls.at(-1).url, gql);
+    const headers = new Headers(runtime.calls.at(-1).options.headers);
+    assert.equal(headers.get('X-Device-Id'), 'dev1');
+    assert.equal(headers.get('Client-Session-Id'), 'session1');
+    assert.equal(headers.get('Authorization'), 'OAuth fixture');
+    assert.equal(headers.get('Client-Version'), 'v1');
+    assert.doesNotMatch(JSON.stringify([runtime.toPage, runtime.toWorker]), /OAuth fixture|session1|dev1/);
+
+    await runtime.page.fetch(new Request(gql, {
+        headers: { Authorization: 'OAuth ignored' }
+    }), { headers: new Headers({ 'Client-Version': 'v2' }) });
+    runtime.advance(600);
+    await runtime.worker.fetch(nativeUrl);
+    const guest = new Headers(runtime.calls.at(-1).options.headers);
+    assert.equal(guest.get('Client-Version'), 'v2');
+    assert.equal(guest.has('Authorization'), false, 'Une session effacée ne doit pas être réutilisée');
+    assert.equal(guest.has('Client-Session-Id'), false);
 
     const request = { body: JSON.stringify([
         { operationName: 'PlaybackAccessToken_Template', variables: { isLive: true, playerType: 'site' } },
@@ -200,7 +223,7 @@ async function text(fetchPromise) {
     ));
     assert.equal(await text(runtime.worker.fetch(masterUrl)), nativeMaster);
     assert.equal(await text(runtime.worker.fetch(new Request(masterUrl + '?sig=fresh&parent_domains=example'))), freshMaster);
-    const nativeResponse = await runtime.worker.fetch(new URL(rotatedUrl));
+    const nativeResponse = await runtime.worker.fetch(new runtime.page.URL(rotatedUrl));
     assert.equal(nativeResponse.headers.get('X-Fixture'), 'origin', 'Les réponses sans pub restent intactes');
     assert.equal(await nativeResponse.text(), live);
     assert.deepEqual(runtime.calls.map(call => call.url), [masterUrl, masterUrl + '?sig=fresh', rotatedUrl],
@@ -220,11 +243,15 @@ async function text(fetchPromise) {
         return new Promise(resolve => { finishBackup = () => resolve(new Response(alternate)); });
     });
     await runtime.worker.fetch(masterUrl);
+    const controller = new AbortController();
+    const cancelled = runtime.worker.fetch(new Request(nativeUrl, { signal: controller.signal }));
     const polls = [
         text(runtime.worker.fetch(new Request(nativeUrl))),
         text(runtime.worker.fetch(nativeUrl + '&_HLS_msn=42&_HLS_part=0'))
     ];
-    await until(() => finishBackup && runtime.calls.filter(call => call.url.startsWith(nativeUrl)).length === 2);
+    await until(() => finishBackup && runtime.calls.filter(call => call.url.startsWith(nativeUrl)).length === 3);
+    controller.abort();
+    await assert.rejects(cancelled, { name: 'AbortError' }, 'Chaque lecture peut être annulée indépendamment du secours partagé');
     finishBackup();
     const [first, second] = await Promise.all(polls);
     assert.equal(first, second, 'Les lectures simultanées partagent une recherche');
@@ -239,6 +266,27 @@ async function text(fetchPromise) {
     assert.equal(await text(runtime.worker.fetch(nativeUrl)), live);
     assert.equal(runtime.toPage.at(-1).hasAds, false);
     assert.ok(!runtime.toPage.some(event => event.key === 'ReloadPlayer'), 'Reprise sans rechargement à codec identique');
+}
+
+{
+    const mixed = '#EXTM3U\n#EXTINF:2.0,\nclip.m4s\n#EXTINF:2.0,Direct\n#EXT-X-BYTERANGE:256@0\nshared.m4s\n' +
+        '#EXTINF:2.0,stitched-ad\n#EXT-X-BYTERANGE:256\nshared.m4s\n#EXTINF:2.0,Advertisement\nad.m4s\n';
+    const runtime = createRuntime(url => {
+        if (url === masterUrl) return new Response(nativeMaster);
+        if (url === nativeUrl) return new Response(mixed);
+        if (url === gql) return new Response(null, { status: 503 });
+        return new Response(url.startsWith('data:video/mp4') ? 'placeholder' : 'stream');
+    });
+    await runtime.worker.fetch(masterUrl);
+    await runtime.worker.fetch(nativeUrl);
+    const segment = (name, range) => text(runtime.worker.fetch(new runtime.page.URL(name, nativeUrl),
+        range ? { headers: { Range: range } } : undefined));
+    assert.equal(await segment('clip.m4s'), 'stream', 'Un titre vide ne signale pas une publicité');
+    assert.equal(await segment('shared.m4s', 'bytes=0-255'), 'stream', 'Un titre inconnu est préservé');
+    assert.equal(await segment('shared.m4s', 'bytes=256-511'), 'placeholder', 'La plage publicitaire implicite reste filtrée');
+    assert.equal(await segment('ad.m4s'), 'placeholder');
+    runtime.advance(120000);
+    assert.equal(await segment('ad.m4s'), 'stream', 'Le filtrage expire si une URL est réutilisée');
 }
 
 {
@@ -321,6 +369,29 @@ async function text(fetchPromise) {
     await runtime.worker.fetch(nativeUrl);
     assert.deepEqual(runtime.playerActions, ['reload', 'play', 'reload', 'play']);
     assert.equal(await text(runtime.worker.fetch(masterUrl)), masterWithHevc, 'Restaure le codec d’origine');
+}
+
+{
+    let primary = ad;
+    const runtime = createRuntime(url => {
+        if (url === masterUrl) return new Response(nativeMaster);
+        if (url === nativeUrl) return new Response(primary);
+        return new Response(null, { status: 503 });
+    }, { withPlayer: true });
+    await runtime.worker.fetch(masterUrl);
+    await runtime.worker.fetch(nativeUrl);
+    for (let sample = 0; sample < 5; sample++) runtime.advance(600);
+    assert.deepEqual(runtime.playerActions, [], 'Le lecteur ne redémarre pas pendant le filtrage des segments');
+
+    runtime.player.core.state.path = masterUrl.replace('fixture', 'autre');
+    runtime.video.currentTime++;
+    runtime.advance(600);
+    primary = ad.replace('ID="stitched-ad-1"', 'ID="stitched-ad-1",X-TV-TWITCH-AD-POSITION="midroll"');
+    await runtime.worker.fetch(nativeUrl);
+    assert.equal(runtime.toPage.at(-1).isMidroll, true, 'L’ancienne chaîne a envoyé un nouvel état');
+    runtime.player.status = 'Buffering';
+    for (let sample = 0; sample < 4; sample++) runtime.advance(600);
+    assert.deepEqual(runtime.playerActions, ['pause', 'play'], 'La coupure de l’ancienne chaîne ne bloque pas la reprise');
 }
 
 {

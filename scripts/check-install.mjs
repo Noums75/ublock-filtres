@@ -26,6 +26,6 @@ assert.ok(targets.includes('https://raw.githubusercontent.com/Noums75/ublock-fil
 assert.deepEqual(active(combined), [...active(twitch), ...active(youtube)], 'Liste complète non synchronisée');
 assert.equal(new Set(active(combined)).size, active(combined).length);
 assert.match(combined, /^! Title: StreamClean uBO/m);
-assert.ok(resource.startsWith('twitch-videoad.js text/javascript\n'));
+assert.match(resource, /^twitch-videoad\.js text\/javascript\r?\n/);
 assert.ok(file('youtube/README.md').includes('../README.md'), 'README YouTube obsolète');
 console.log('OK: installation StreamClean, liens, documentation et compatibilité des listes.');

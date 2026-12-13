@@ -1,5 +1,4 @@
 twitch-videoad.js text/javascript
-
 /*
  * MIT License
  * 
@@ -25,19 +24,19 @@ twitch-videoad.js text/javascript
  * 
  * Source: https://github.com/pixeltris/TwitchAdSolutions
  * Revision: f8f86706daf90daa534b26bce5b2f01238667d5f
- * Modifications: bounded HLS fallback and playback recovery, 2026-12-01
+ * Modifications: bounded HLS fallback and playback recovery, 2026-12-13
+ * Do not insert blank lines in this file. uBlock Origin ends the resource at the first one.
  */
 (function() {
     'use strict';
     if (!/(^|\.)twitch\.tv$/.test(document.location.hostname)) return;
-    const ourTwitchAdSolutionsVersion = 26;// Used to prevent conflicts with outdated versions of the scripts
+    const ourTwitchAdSolutionsVersion = 27;// Used to prevent conflicts with outdated versions of the scripts
     if (typeof window.twitchAdSolutionsVersion !== 'undefined' && window.twitchAdSolutionsVersion >= ourTwitchAdSolutionsVersion) {
         console.log("skipping vaft as there's another script active. ourVersion:" + ourTwitchAdSolutionsVersion + " activeVersion:" + window.twitchAdSolutionsVersion);
         return;
     }
     window.twitchAdSolutionsVersion = ourTwitchAdSolutionsVersion;
     function declareOptions(scope) {
-        scope.ClientID = 'kimne78kx3ncx6brgo4mv6wki5h1ko';
         scope.BackupPlayerTypes = ['embed', 'popout', 'autoplay'];
         scope.BackupLookupTimeout = 1500;
         scope.BackupRetryDelay = 600;
@@ -45,11 +44,6 @@ twitch-videoad.js text/javascript
         scope.ForceAccessTokenPlayerType = 'popout';
         scope.StreamInfos = new Map();
         scope.StreamInfosByUrl = new Map();
-        scope.GQLDeviceID = null;
-        scope.ClientVersion = null;
-        scope.ClientSession = null;
-        scope.ClientIntegrityHeader = null;
-        scope.AuthorizationHeader = undefined;
         scope.SimulatedAdsDepth = 0;
         scope.PlayerBufferingFix = true;// Recover playback when the live stream stops progressing
         scope.PlayerBufferingDelay = 600;// How often should we check the player state (in milliseconds)
@@ -60,9 +54,11 @@ twitch-videoad.js text/javascript
         scope.AdSegmentCache = new Map();
         scope.AllSegmentsAreAdSegments = false;
     }
-    let isActivelyStrippingAds = false;
+    let activeAdBreak = null;
     let localStorageHookFailed = false;
     const pageFetch = window.fetch;
+    // Keep session headers in this closure. Workers only need a stream-specific playback token.
+    const playbackHeaders = new Headers({ 'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko' });
     const twitchWorkers = [];
     const workerStringConflicts = [
         'twitch',
@@ -127,7 +123,8 @@ twitch-videoad.js text/javascript
             constructor(twitchBlobUrl, options) {
                 let isTwitchWorker = false;
                 try {
-                    isTwitchWorker = options?.type !== 'module' && new URL(twitchBlobUrl).origin.endsWith('.twitch.tv');
+                    const url = new URL(twitchBlobUrl);
+                    isTwitchWorker = options?.type !== 'module' && url.protocol === 'blob:' && url.origin === location.origin;
                 } catch {}
                 if (!isTwitchWorker) {
                     super(twitchBlobUrl, options);
@@ -141,6 +138,7 @@ twitch-videoad.js text/javascript
                     ${getVideoCodec.toString()}
                     ${processMasterPlaylist.toString()}
                     ${resetAdBreak.toString()}
+                    ${hasAdSegment.toString()}
                     ${hasAdTags.toString()}
                     ${stripAdSegments.toString()}
                     ${rebasePlaylist.toString()}
@@ -148,47 +146,21 @@ twitch-videoad.js text/javascript
                     ${getBackupMaster.toString()}
                     ${findBackupPlaylist.toString()}
                     ${getBackupPlaylist.toString()}
+                    ${waitForBackup.toString()}
                     ${postAdStatus.toString()}
                     ${processM3U8.toString()}
                     ${hookWorkerFetch.toString()}
                     ${declareOptions.toString()}
                     ${getAccessToken.toString()}
-                    ${gqlRequest.toString()}
                     ${parseAttributes.toString()}
                     ${getWasmWorkerJs.toString()}
                     const workerString = getWasmWorkerJs(${JSON.stringify(String(twitchBlobUrl))});
                     declareOptions(self);
-                    GQLDeviceID = ${JSON.stringify(GQLDeviceID)};
-                    AuthorizationHeader = ${AuthorizationHeader == null ? 'undefined' : JSON.stringify(AuthorizationHeader)};
-                    ClientIntegrityHeader = ${JSON.stringify(ClientIntegrityHeader)};
-                    ClientVersion = ${JSON.stringify(ClientVersion)};
-                    ClientSession = ${JSON.stringify(ClientSession)};
                     self.addEventListener('message', function(e) {
                         if (!e.data?.key) return;
-                        if (e.data.key == 'UpdateClientVersion') {
-                            ClientVersion = e.data.value;
-                        } else if (e.data.key == 'UpdateClientSession') {
-                            ClientSession = e.data.value;
-                        } else if (e.data.key == 'UpdateDeviceId') {
-                            GQLDeviceID = e.data.value;
-                        } else if (e.data.key == 'UpdateClientIntegrityHeader') {
-                            ClientIntegrityHeader = e.data.value;
-                        } else if (e.data.key == 'UpdateAuthorizationHeader') {
-                            AuthorizationHeader = e.data.value;
-                        } else if (e.data.key == 'FetchResponse') {
-                            const responseData = e.data.value;
-                            const request = pendingFetchRequests.get(responseData.id);
-                            if (!request) return;
-                            try {
-                                if (responseData.error) throw new Error(responseData.error);
-                                request.resolve(new Response(responseData.body || null, {
-                                    status: responseData.status,
-                                    statusText: responseData.statusText,
-                                    headers: responseData.headers
-                                }));
-                            } catch (error) {
-                                request.reject(error);
-                            }
+                        if (e.data.key === 'StreamCleanTokenResponse') {
+                            const { id, token } = e.data;
+                            pendingFetchRequests.get(id)?.(token);
                         } else if (e.data.key == 'SimulateAds') {
                             SimulatedAdsDepth = e.data.value;
                             console.log('SimulatedAdsDepth: ' + SimulatedAdsDepth);
@@ -218,14 +190,12 @@ twitch-videoad.js text/javascript
                     }
                 });
                 this.addEventListener('message', async event => {
-                    if (event.data?.key === 'FetchRequest') {
-                        const fetchRequest = event.data.value;
-                        const responseData = await handleWorkerFetchRequest(fetchRequest);
-                        this.postMessage({
-                            key: 'FetchResponse',
-                            value: responseData
-                        });
-                    }
+                    if (event.data?.key !== 'StreamCleanTokenRequest') return;
+                    const { id, channelName, playerType } = event.data;
+                    if (typeof id !== 'string' || typeof channelName !== 'string' ||
+                        !/^[\w-]+$/.test(channelName) || !BackupPlayerTypes.includes(playerType)) return;
+                    const token = await fetchPlaybackToken(channelName, playerType);
+                    this.postMessage({ key: 'StreamCleanTokenResponse', id, token });
                 });
             }
         };
@@ -257,7 +227,6 @@ twitch-videoad.js text/javascript
                 input instanceof Request ? input.url : input instanceof URL ? input.href : '';
             const method = options?.method ?? (input instanceof Request ? input.method : 'GET');
             if (method.toUpperCase() !== 'GET' || !inputUrl) return realFetch(input, options);
-
             const adSegment = AdSegmentCache.get(inputUrl);
             let adSegmentExpiry = adSegment?.get('');
             if (adSegment && !adSegmentExpiry) {
@@ -269,29 +238,28 @@ twitch-videoad.js text/javascript
                 return realFetch('data:video/mp4;base64,AAAAKGZ0eXBtcDQyAAAAAWlzb21tcDQyZGFzaGF2YzFpc282aGxzZgAABEltb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAYagAAAAAAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAABqHRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAURtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAALuAAAAAAFXEAAAAAAAtaGRscgAAAAAAAAAAc291bgAAAAAAAAAAAAAAAFNvdW5kSGFuZGxlcgAAAADvbWluZgAAABBzbWhkAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAACzc3RibAAAAGdzdHNkAAAAAAAAAAEAAABXbXA0YQAAAAAAAAABAAAAAAAAAAAAAgAQAAAAALuAAAAAAAAzZXNkcwAAAAADgICAIgABAASAgIAUQBUAAAAAAAAAAAAAAAWAgIACEZAGgICAAQIAAAAQc3R0cwAAAAAAAAAAAAAAEHN0c2MAAAAAAAAAAAAAABRzdHN6AAAAAAAAAAAAAAAAAAAAEHN0Y28AAAAAAAAAAAAAAeV0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAoAAAAFoAAAAAAGBbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAA9CQAAAAABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABLG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAOxzdGJsAAAAoHN0c2QAAAAAAAAAAQAAAJBhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAoABaABIAAAASAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAAOmF2Y0MBTUAe/+EAI2dNQB6WUoFAX/LgLUBAQFAAAD6AAA6mDgAAHoQAA9CW7y4KAQAEaOuPIAAAABBzdHRzAAAAAAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAAAAAASG12ZXgAAAAgdHJleAAAAAAAAAABAAAAAQAAAC4AAAAAAoAAAAAAACB0cmV4AAAAAAAAAAIAAAABAACCNQAAAAACQAAA', { signal: options?.signal ?? input.signal });
             }
             if (!/\.m3u8(?:[?#]|$)/i.test(inputUrl)) return realFetch(input, options);
-
             const url = new URL(inputUrl, self.location.href);
-            const master = url.hostname === 'usher.ttvnw.net' &&
+            const master = url.origin === 'https://usher.ttvnw.net' &&
                 url.pathname.match(/^\/api\/(?:v2\/)?channel\/hls\/([\w-]+)\.m3u8$/);
             const variant = StreamInfosByUrl.get(getMediaPlaylistKey(url));
             if ((!master || url.searchParams.get('player_type') === 'picture-by-picture') && !variant) {
                 return realFetch(input, options);
             }
-
             if (master && ForceAccessTokenPlayerType && url.searchParams.has('parent_domains')) {
                 url.searchParams.delete('parent_domains');
                 input = input instanceof Request ? new Request(url, input) : url;
             }
             const response = await realFetch(input, options);
             if (response.status !== 200) return response;
-
+            const signal = options?.signal === undefined ? input.signal : options.signal;
             try {
                 const playlist = await response.clone().text();
+                signal?.throwIfAborted();
                 if (!playlist.startsWith('#EXTM3U')) return response;
                 const baseUrl = response.url || url.href;
                 const modified = master
                     ? processMasterPlaylist(playlist, baseUrl, url.href, master[1])
-                    : await processM3U8(playlist, baseUrl, variant, realFetch);
+                    : await processM3U8(playlist, baseUrl, variant, realFetch, signal);
                 if (modified !== playlist) {
                     void response.body?.cancel().catch(() => {});
                     return new Response(modified, {
@@ -301,13 +269,13 @@ twitch-videoad.js text/javascript
                     });
                 }
             } catch (error) {
+                signal?.throwIfAborted();
                 if (error?.name === 'AbortError') throw error;
                 // Keep the original Twitch response if the playlist format changes.
             }
             return response;
         };
     }
-
     function resolvePlaylistUrl(value, baseUrl) {
         try {
             const url = new URL(value, baseUrl);
@@ -315,13 +283,11 @@ twitch-videoad.js text/javascript
         } catch {}
         return null;
     }
-
     function getMediaPlaylistKey(url) {
         const params = new URLSearchParams(url.search);
         for (const key of ['_HLS_msn', '_HLS_part', '_HLS_skip']) params.delete(key);
         return url.origin + url.pathname + '?' + params;
     }
-
     function parseMasterVariants(lines, baseUrl) {
         const variants = [];
         for (let i = 0; i < lines.length - 1; i++) {
@@ -330,7 +296,6 @@ twitch-videoad.js text/javascript
             if (!uri || uri.startsWith('#')) continue;
             const url = resolvePlaylistUrl(uri, baseUrl);
             if (!url || !/\.m3u8(?:[?#]|$)/i.test(url)) continue;
-
             const attrs = parseAttributes(lines[i].slice('#EXT-X-STREAM-INF:'.length));
             variants.push({
                 Url: url,
@@ -342,17 +307,14 @@ twitch-videoad.js text/javascript
         }
         return variants;
     }
-
     function getVideoCodec(codecs) {
         const codec = typeof codecs === 'string' ? (codecs.match(/(?:^|,)\s*(avc[13]|av01|hvc1|hev1|vp09)/)?.[1] ?? null) : null;
         return codec === 'hvc1' || codec === 'hev1' ? 'hevc' : codec === 'avc3' ? 'avc1' : codec;
     }
-
     function processMasterPlaylist(playlist, baseUrl, masterUrl, channelName) {
         const lines = playlist.split(/\r?\n/);
         const variants = parseMasterVariants(lines, baseUrl);
         if (!variants.length) return playlist;
-
         const stream = StreamInfos.get(channelName) ?? {
             ChannelName: channelName.toLowerCase(),
             Variants: new Set(),
@@ -370,13 +332,11 @@ twitch-videoad.js text/javascript
             for (const url of oldStream.Variants) StreamInfosByUrl.delete(url);
             StreamInfos.delete(oldChannel);
         }
-
         for (const url of stream.Variants) StreamInfosByUrl.delete(url);
         stream.Variants.clear();
         stream.MasterUrl = masterUrl;
         stream.CanSwitchCodec = variants.some(variant => variant.Codec === 'hevc') &&
             variants.some(variant => variant.Codec === 'avc1' || variant.Codec === 'av01');
-
         const removedLines = new Set();
         for (const variant of variants) {
             if (stream.UsingCompatibleMaster && stream.CanSwitchCodec && variant.Codec === 'hevc') {
@@ -391,17 +351,19 @@ twitch-videoad.js text/javascript
         if (!removedLines.size) return playlist;
         return rebasePlaylist(lines.filter((_, index) => !removedLines.has(index)).join('\n'), baseUrl);
     }
-
     function resetAdBreak(stream) {
         if (!stream.AdBreak) return;
         for (const lookup of stream.AdBreak.values()) lookup.controller?.abort();
         stream.AdBreak = null;
     }
-
-    function hasAdTags(playlist) {
-        return /^#(?:EXT-X-(?:DATERANGE:.*(?:\bstitched\b|X-TV-TWITCH-AD-)|TWITCH-AD-)|EXTINF:.*?,\s*stitched\b)/im.test(playlist);
+    function hasAdSegment(text) {
+        // EXTINF titles are optional. An empty or unfamiliar title is not an ad marker.
+        return /^#EXTINF:[^,\r\n]*,[ \t]*(?:stitched|advertisement)\b/im.test(text);
     }
-
+    function hasAdTags(playlist) {
+        return /^#EXT-X-(?:DATERANGE:.*(?:\bstitched\b|X-TV-TWITCH-AD-)|TWITCH-AD-)/im.test(playlist) ||
+            hasAdSegment(playlist);
+    }
     function stripAdSegments(playlist, baseUrl) {
         const now = Date.now();
         for (const [url, ranges] of AdSegmentCache) {
@@ -410,7 +372,6 @@ twitch-videoad.js text/javascript
             }
             if (!ranges.size) AdSegmentCache.delete(url);
         }
-
         const lines = playlist.split(/\r?\n/);
         let previousRange = null;
         for (let i = 0; i < lines.length; i++) {
@@ -430,7 +391,7 @@ twitch-videoad.js text/javascript
             } else {
                 previousRange = null;
             }
-            if (!url || (!AllSegmentsAreAdSegments && /,\s*live\s*$/i.test(line))) continue;
+            if (!url || (!AllSegmentsAreAdSegments && !hasAdSegment(line))) continue;
             const ranges = AdSegmentCache.get(url) ?? new Map();
             ranges.set(rangeHeader, now + 120000);
             AdSegmentCache.set(url, ranges);
@@ -439,7 +400,6 @@ twitch-videoad.js text/javascript
             .join('\n')
             .replace(/(X-TV-TWITCH-AD-(?:CLICK-TRACKING-)?URL=")[^"]*"/g, '$1https://twitch.tv"');
     }
-
     function rebasePlaylist(playlist, baseUrl) {
         return playlist.split(/\r?\n/).map(line => {
             const trimmed = line.trim();
@@ -456,13 +416,11 @@ twitch-videoad.js text/javascript
             });
         }).join('\n');
     }
-
     function getStreamUrlForResolution(variants, target) {
         const [targetWidth, targetHeight] = String(target.Resolution).split('x').map(Number);
         let bestUrl = null;
         let bestDistance = Infinity;
         let bestFrameRate = Infinity;
-
         for (const variant of variants) {
             if (variant.Codec !== target.Codec || Boolean(variant.Resolution) !== Boolean(target.Resolution)) continue;
             const [width, height] = String(variant.Resolution).split('x').map(Number);
@@ -476,17 +434,12 @@ twitch-videoad.js text/javascript
         }
         return bestUrl;
     }
-
     async function getBackupMaster(stream, playerType, realFetch, signal) {
         const cached = stream.BackupMasters.get(playerType);
         if (cached?.ExpiresAt > Date.now()) return cached;
-
         const url = new URL(stream.MasterUrl);
-        const response = await getAccessToken(stream.ChannelName, playerType, signal);
-        if (!response.ok) return null;
-        const token = (await response.json()).data?.streamPlaybackAccessToken;
+        const token = await getAccessToken(stream.ChannelName, playerType, signal);
         if (!token?.signature || !token?.value) return null;
-
         url.searchParams.set('sig', token.signature);
         url.searchParams.set('token', token.value);
         const master = await realFetch(url.href, { signal });
@@ -495,25 +448,21 @@ twitch-videoad.js text/javascript
         if (!playlist.startsWith('#EXTM3U')) return null;
         const variants = parseMasterVariants(playlist.split(/\r?\n/), master.url || url.href);
         if (!variants.length) return null;
-
         const info = { Variants: variants, ExpiresAt: Date.now() + BackupMasterMaxAge };
         stream.BackupMasters.set(playerType, info);
         return info;
     }
-
     async function findBackupPlaylist(stream, variant, lookup, realFetch, signal) {
         for (let attempt = 0; attempt < BackupPlayerTypes.length && !signal.aborted; attempt++) {
             const index = lookup.nextIndex;
             lookup.nextIndex = (index + 1) % BackupPlayerTypes.length;
             if (index < SimulatedAdsDepth - 1) continue;
-
             const type = BackupPlayerTypes[index];
             try {
                 const master = await getBackupMaster(stream, type, realFetch, signal);
                 if (!master) continue;
                 const url = getStreamUrlForResolution(master.Variants, variant);
                 if (!url) continue;
-
                 const response = await realFetch(url, { signal });
                 if (!response.ok) {
                     if ((response.status === 403 || response.status === 404) && stream.BackupMasters.get(type) === master) {
@@ -525,7 +474,6 @@ twitch-videoad.js text/javascript
                 if (signal.aborted || !playlist.startsWith('#EXTM3U') ||
                     !/^#EXTINF:[^\r\n]*\r?\n(?:#EXT-X-BYTERANGE:[^\r\n]*\r?\n)?[ \t]*[^#\s]/m.test(playlist) ||
                     hasAdTags(playlist)) continue;
-
                 stream.PreferredBackupIndex = lookup.nextIndex = index;
                 return rebasePlaylist(playlist, response.url || url);
             } catch {
@@ -534,7 +482,6 @@ twitch-videoad.js text/javascript
         }
         return null;
     }
-
     function getBackupPlaylist(stream, variant, realFetch) {
         const key = [variant.Codec, variant.Resolution, variant.FrameRate].join('/');
         let lookup = stream.AdBreak.get(key);
@@ -544,7 +491,6 @@ twitch-videoad.js text/javascript
         }
         if (lookup.pending) return lookup.pending;
         if (Date.now() < lookup.retryAt) return null;
-
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), BackupLookupTimeout);
         lookup.controller = controller;
@@ -558,15 +504,22 @@ twitch-videoad.js text/javascript
         });
         return lookup.pending;
     }
-
+    // Aborting a poll must not cancel the shared lookup for other readers.
+    function waitForBackup(pending, signal) {
+        if (!pending || !signal) return pending;
+        return new Promise((resolve, reject) => {
+            const onAbort = () => reject(signal.reason);
+            signal.addEventListener('abort', onAbort, { once: true });
+            pending.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+        });
+    }
     function postAdStatus(stream, hasAds, isMidroll = false, isStrippingAdSegments = false) {
         const state = Number(hasAds) + Number(isMidroll) * 2 + Number(isStrippingAdSegments) * 4;
         if (state === stream.BannerState) return;
         stream.BannerState = state;
-        postMessage({ key: 'UpdateAdBlockBanner', hasAds, isMidroll, isStrippingAdSegments });
+        postMessage({ key: 'UpdateAdBlockBanner', channelName: stream.ChannelName, hasAds, isMidroll, isStrippingAdSegments });
     }
-
-    async function processM3U8(playlist, baseUrl, variant, realFetch) {
+    async function processM3U8(playlist, baseUrl, variant, realFetch, signal) {
         const stream = variant.Stream;
         if (!hasAdTags(playlist) && SimulatedAdsDepth === 0) {
             if (stream.AdBreak) {
@@ -579,9 +532,9 @@ twitch-videoad.js text/javascript
             }
             return playlist;
         }
-
         const adBreak = stream.AdBreak ?? (stream.AdBreak = new Map());
-        const backup = await getBackupPlaylist(stream, variant, realFetch);
+        const backup = await waitForBackup(getBackupPlaylist(stream, variant, realFetch), signal);
+        signal?.throwIfAborted();
         if (stream.AdBreak === adBreak) {
             if (!backup && variant.Codec === 'hevc' && stream.CanSwitchCodec && !stream.UsingCompatibleMaster) {
                 stream.UsingCompatibleMaster = true;
@@ -605,66 +558,19 @@ twitch-videoad.js text/javascript
             }));
     }
     function getAccessToken(channelName, playerType, signal) {
-        const body = {
-            operationName: 'PlaybackAccessToken',
-            variables: {
-                isLive: true,
-                login: channelName,
-                isVod: false,
-                vodID: "",
-                playerType: playerType,
-                platform: playerType == 'autoplay' ? 'android' : 'web'
-            },
-            extensions: {
-                persistedQuery: {
-                    version:1,
-                    sha256Hash:"ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9"
-                }
-            }
-        };
-        return gqlRequest(body, signal);
-    }
-    function gqlRequest(body, signal) {
         signal.throwIfAborted();
-        if (!GQLDeviceID) {
-            GQLDeviceID = '';
-            const dcharacters = 'abcdefghijklmnopqrstuvwxyz0123456789';
-            const dcharactersLength = dcharacters.length;
-            for (let i = 0; i < 32; i++) {
-                GQLDeviceID += dcharacters.charAt(Math.floor(Math.random() * dcharactersLength));
-            }
-        }
-        const headers = {
-            'Client-ID': ClientID,
-            'X-Device-Id': GQLDeviceID,
-            ...(AuthorizationHeader && {'Authorization': AuthorizationHeader}),
-            ...(ClientIntegrityHeader && {'Client-Integrity': ClientIntegrityHeader}),
-            ...(ClientVersion && {'Client-Version': ClientVersion}),
-            ...(ClientSession && {'Client-Session-Id': ClientSession})
-        };
         return new Promise((resolve, reject) => {
             const requestId = Math.random().toString(36).substring(2, 15);
-            const fetchRequest = {
-                id: requestId,
-                options: {
-                    method: 'POST',
-                    body: JSON.stringify(body),
-                    headers
-                }
-            };
             const finish = (callback, value) => {
                 pendingFetchRequests.delete(requestId);
                 signal.removeEventListener('abort', onAbort);
                 callback(value);
             };
             const onAbort = () => finish(reject, signal.reason);
-            pendingFetchRequests.set(requestId, {
-                resolve: value => finish(resolve, value),
-                reject: error => finish(reject, error)
-            });
+            pendingFetchRequests.set(requestId, token => finish(resolve, token));
             signal.addEventListener('abort', onAbort, { once: true });
             try {
-                postMessage({ key: 'FetchRequest', value: fetchRequest });
+                postMessage({ key: 'StreamCleanTokenRequest', id: requestId, channelName, playerType });
             } catch (error) {
                 finish(reject, error);
             }
@@ -690,11 +596,11 @@ twitch-videoad.js text/javascript
             return null;
         }
     }
-
     function checkPlayerBuffering(player, video) {
         const state = playerBufferState;
         const channel = getPlayerChannel(player);
         if (channel !== state.channelName) {
+            if (activeAdBreak && activeAdBreak.channelName !== channel) updateAdblockBanner({ hasAds: false });
             state.channelName = channel;
             state.hasStreamStarted = false;
             state.position = null;
@@ -702,13 +608,12 @@ twitch-videoad.js text/javascript
             state.recoveryAttempts = 0;
             state.lastFixTime = 0;
         }
-        if (player.isPaused() || video?.paused || video?.ended || video?.seeking || isActivelyStrippingAds) {
+        if (player.isPaused() || video?.paused || video?.ended || video?.seeking || activeAdBreak?.isStrippingAdSegments) {
             state.position = null;
             state.numSame = 0;
             state.recoveryAttempts = 0;
             return;
         }
-
         const position = video?.currentTime ?? player.core.state?.position;
         const bufferedPosition = player.core.state?.bufferedPosition;
         const status = player.getState();
@@ -720,14 +625,12 @@ twitch-videoad.js text/javascript
         state.numSame = state.hasStreamStarted && buffering && stopped ? state.numSame + 1 : 0;
         state.position = position;
         state.bufferedPosition = bufferedPosition;
-
         if (state.numSame >= PlayerBufferingSameStateCount && state.recoveryAttempts < 2 &&
             Date.now() - state.lastFixTime >= PlayerBufferingMinRepeatDelay) {
             const reload = PlayerBufferingDoPlayerReload || state.recoveryAttempts === 1;
             if (doTwitchPlayerTask(!reload, reload, channel)) state.recoveryAttempts = reload ? 2 : 1;
         }
     }
-
     function monitorPlayerBuffering() {
         try {
             if (!playerForMonitoringBuffering && document.querySelector('video')) {
@@ -736,7 +639,6 @@ twitch-videoad.js text/javascript
             const player = playerForMonitoringBuffering?.player;
             const video = player?.getHTMLVideoElement();
             if (!player?.core || video?.isConnected === false) playerForMonitoringBuffering = null;
-
             const isLive = playerForMonitoringBuffering?.state?.props?.content?.type === 'live';
             if (isLive) {
                 checkPlayerBuffering(player, video);
@@ -757,9 +659,11 @@ twitch-videoad.js text/javascript
             setTimeout(monitorPlayerBuffering, PlayerBufferingDelay);
         }
     }
-
     function updateAdblockBanner(data) {
-        isActivelyStrippingAds = Boolean(data.isStrippingAdSegments);
+        const player = playerForMonitoringBuffering?.player;
+        const channel = player && getPlayerChannel(player);
+        if (channel && data.channelName && data.channelName !== channel) return;
+        activeAdBreak = data.hasAds ? data : null;
         const playerRoot = document.querySelector('.video-player');
         if (!playerRoot) return;
         let overlay = playerRoot.querySelector('.adblock-overlay');
@@ -898,26 +802,45 @@ twitch-videoad.js text/javascript
             worker.postMessage({key: key, value: value});
         });
     }
-    async function handleWorkerFetchRequest(fetchRequest) {
+    async function fetchPlaybackToken(channelName, playerType) {
+        const body = {
+            operationName: 'PlaybackAccessToken',
+            variables: {
+                isLive: true,
+                login: channelName,
+                isVod: false,
+                vodID: "",
+                playerType: playerType,
+                platform: playerType == 'autoplay' ? 'android' : 'web'
+            },
+            extensions: {
+                persistedQuery: {
+                    version:1,
+                    sha256Hash:"ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9"
+                }
+            }
+        };
+        if (!playbackHeaders.has('X-Device-Id')) {
+            const characters = 'abcdefghijklmnopqrstuvwxyz0123456789';
+            let deviceId = '';
+            for (let i = 0; i < 32; i++) {
+                deviceId += characters[Math.floor(Math.random() * characters.length)];
+            }
+            playbackHeaders.set('X-Device-Id', deviceId);
+        }
         try {
             const response = await pageFetch.call(window, 'https://gql.twitch.tv/gql', {
-                ...fetchRequest.options,
+                method: 'POST',
+                body: JSON.stringify(body),
+                headers: new Headers(playbackHeaders),
+                redirect: 'error',
                 signal: AbortSignal.timeout(BackupLookupTimeout)
             });
-            const responseBody = await response.text();
-            const responseObject = {
-                id: fetchRequest.id,
-                status: response.status,
-                statusText: response.statusText,
-                headers: Object.fromEntries(response.headers.entries()),
-                body: responseBody
-            };
-            return responseObject;
-        } catch (error) {
-            return {
-                id: fetchRequest.id,
-                error: error.message
-            };
+            if (!response.ok) return null;
+            const token = (await response.json()).data?.streamPlaybackAccessToken;
+            return token ? { signature: token.signature, value: token.value } : null;
+        } catch {
+            return null;
         }
     }
     function hookFetch() {
@@ -931,43 +854,17 @@ twitch-videoad.js text/javascript
                 isTwitchGql = parsedUrl.origin === 'https://gql.twitch.tv' && parsedUrl.pathname === '/gql';
             } catch {}
             if (isTwitchGql) {
-                let headers;
                 try {
-                    headers = new Headers(typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined);
-                    if (init?.headers) {
-                        new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+                    // Fetch replaces Request headers when init.headers is supplied.
+                    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+                    const deviceId = headers.get('X-Device-Id') || headers.get('Device-ID');
+                    if (deviceId) playbackHeaders.set('X-Device-Id', deviceId);
+                    for (const name of ['Client-Version', 'Client-Session-Id', 'Client-Integrity', 'Authorization']) {
+                        const value = headers.get(name);
+                        if (value) playbackHeaders.set(name, value);
+                        else playbackHeaders.delete(name);
                     }
-                } catch {
-                    headers = new Headers();
-                }
-                const deviceId = headers.get('X-Device-Id') || headers.get('Device-ID');
-                if (deviceId && GQLDeviceID !== deviceId) {
-                    postTwitchWorkerMessage('UpdateDeviceId', GQLDeviceID = deviceId);
-                }
-                const updates = [
-                    ['Client-Version', 'UpdateClientVersion', 'ClientVersion'],
-                    ['Client-Session-Id', 'UpdateClientSession', 'ClientSession'],
-                    ['Client-Integrity', 'UpdateClientIntegrityHeader', 'ClientIntegrityHeader'],
-                    ['Authorization', 'UpdateAuthorizationHeader', 'AuthorizationHeader']
-                ];
-                for (const [header, event, property] of updates) {
-                    const value = headers.get(header);
-                    if (!value) continue;
-                    switch (property) {
-                        case 'ClientVersion':
-                            if (ClientVersion !== value) postTwitchWorkerMessage(event, ClientVersion = value);
-                            break;
-                        case 'ClientSession':
-                            if (ClientSession !== value) postTwitchWorkerMessage(event, ClientSession = value);
-                            break;
-                        case 'ClientIntegrityHeader':
-                            if (ClientIntegrityHeader !== value) postTwitchWorkerMessage(event, ClientIntegrityHeader = value);
-                            break;
-                        case 'AuthorizationHeader':
-                            if (AuthorizationHeader !== value) postTwitchWorkerMessage(event, AuthorizationHeader = value);
-                            break;
-                    }
-                }
+                } catch {}
                 // Request bodies are streams; only rewrite string bodies in init.
                 if (typeof init?.body === 'string' && init.body.includes('PlaybackAccessToken')) {
                     try {

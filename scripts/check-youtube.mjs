@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Vérifie les règles YouTube sans modifier le lecteur.
+// Vérifie les règles YouTube et le comportement du script sur un lecteur simulé.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
+import { checkSurveyClicks } from './check-surveys.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const activeRules = text => text.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('!'));
@@ -30,6 +31,6 @@ const [resourceName, world, ...resource] = read('../youtube/skip-surveys.js').tr
 assert.equal(resourceName, '/// streamclean-skip-surveys.js');
 assert.equal(world, '/// world ISOLATED');
 assert.ok(resource.length && resource.every(line => line.trim()), 'Une ligne vide termine prématurément la ressource uBO');
-new Script(resource.join('\n'), { filename: 'skip-surveys.js' });
+checkSurveyClicks(new Script(resource.join('\n'), { filename: 'skip-surveys.js' }));
 assert.ok(read('../youtube/README.md').includes('Quick fixes'), 'Instructions uBO manquantes');
-console.log('OK: filtres YouTube, ressource d’enquête, liste optionnelle et liste combinée.');
+console.log('OK: filtres YouTube, clics sur les enquêtes simulées, liste optionnelle et liste combinée.');
