@@ -1,74 +1,208 @@
 # ✨ StreamClean uBO
 
-**Des filtres simples pour YouTube et Twitch, avec uBlock Origin.** StreamClean masque les cartes sponsorisées de YouTube et peut ignorer les enquêtes du lecteur. Sur Twitch, le script VAFT cherche à limiter les coupures publicitaires.
+[Description](#1-description) · [Installation pas à pas](#2-installation-pas-à-pas) · [FAQ](#3-faq) · [Crédits](#4-crédits)
 
-> [!NOTE]
-> Utilise **uBlock Origin complet** (Firefox recommandé). StreamClean ne fonctionne ni avec uBlock Origin Lite, ni dans les applications mobiles de YouTube et de Twitch, ni sur les téléviseurs. Certaines publicités peuvent encore s'afficher.
+## 1. Description
 
-## 🚀 Installer StreamClean
+**StreamClean uBO** est un ensemble de filtres et de scripts pour **uBlock Origin**. Sur YouTube, il masque les cartes sponsorisées de l’accueil et des résultats de recherche. Il peut aussi ignorer les enquêtes du lecteur. Sur Twitch, le script expérimental **VAFT** cherche à maintenir la lecture pendant les coupures publicitaires.
 
-1. **Installe [uBlock Origin sur Firefox](https://addons.mozilla.org/fr/firefox/addon/ublock-origin/)**, si nécessaire.
-2. Choisis **une seule liste** et confirme l'ajout dans uBlock Origin.
-   - [YouTube et Twitch](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2FNoums75%2Fublock-filtres%2Fmain%2Ffiltres-complets.txt&title=StreamClean%20uBO%20-%20YouTube%20et%20Twitch) pour utiliser VAFT sur Twitch en plus des filtres YouTube.
-   - [YouTube uniquement](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2FNoums75%2Fublock-filtres%2Fmain%2Fyoutube%2Fyoutube-filters.txt&title=StreamClean%20uBO%20-%20YouTube) si tu n'utilises pas Twitch.
+| Ce que tu veux faire | Liste à choisir | Script à ajouter |
+| --- | --- | --- |
+| Masquer les cartes sponsorisées sur YouTube | YouTube uniquement | Aucun |
+| Masquer les cartes et ignorer les enquêtes | YouTube uniquement | YouTube |
+| Masquer les cartes et limiter les coupures sur Twitch | YouTube et Twitch | VAFT |
+| Activer les trois fonctions | YouTube et Twitch | YouTube et VAFT |
 
-**Pour masquer les cartes sponsorisées sur YouTube, l'abonnement suffit.** Garde les listes officielles d'uBlock Origin actives et à jour pour les publicités intégrées aux vidéos.
+> [!IMPORTANT]
+> Ce guide utilise **Firefox sur ordinateur** et la version complète de **uBlock Origin**. StreamClean ne fonctionne pas avec uBlock Origin Lite, les applications mobiles YouTube ou Twitch, ni les applications sur téléviseur. Certaines publicités peuvent encore s’afficher.
 
-### Ajouter les scripts dans uBlock Origin
+## 2. Installation pas à pas
 
-Pour ignorer les enquêtes sur YouTube ou activer VAFT sur Twitch, ajoute le script correspondant. Ces adresses permettent à uBlock Origin d'exécuter du code sur les sites concernés. N'ajoute que des sources de confiance.
+Garde ce guide ouvert dans un onglet pour pouvoir copier les adresses. **Les étapes 1 à 3 suffisent pour masquer les cartes sponsorisées.** Si ta liste est déjà installée, passe directement à [l’étape 4](#étape-4-copier-les-adresses-des-scripts) pour ignorer les enquêtes YouTube ou activer VAFT sur Twitch.
 
-1. Dans le tableau de bord uBlock Origin, ouvre **Paramètres**, active l'option **« Je suis un utilisateur/une utilisatrice avancé(e) »**, puis clique sur la roue dentée.
-2. Dans `userResourcesLocation`, remplace `unset` par l'adresse du script choisi. Si le champ contient déjà des URL, ajoute la nouvelle après un espace. Tu peux y mettre les deux adresses.
-3. Enregistre, actualise StreamClean dans **Listes de filtres**, puis recharge les onglets concernés.
+### Étape 1. Installer uBlock Origin
 
-### Ignorer les enquêtes dans le lecteur YouTube
+1. Ouvre Firefox et rends-toi sur la [fiche officielle d’uBlock Origin chez Mozilla](https://addons.mozilla.org/fr/firefox/addon/ublock-origin/).
+2. Vérifie que le nom est **uBlock Origin** et que l’auteur est **Raymond Hill**. Si l’extension est déjà installée, passe directement au point 4.
+3. Clique sur **Ajouter à Firefox**, lis les autorisations demandées, puis confirme avec **Ajouter**.
+4. En haut à droite de Firefox, clique sur l’icône en forme de pièce de puzzle **Extensions**. Repère **uBlock Origin**, reconnaissable à son bouclier rouge.
+5. Si tu viens d’installer l’extension, reviens sur l’onglet de ce guide et recharge la page. L’extension pourra ainsi reconnaître les liens d’abonnement sur GitHub.
 
-Ajoute l'adresse suivante à `userResourcesLocation`. Le script attend que le lecteur propose de fermer ou d'ignorer l'enquête. Il reconnaît notamment **Ignorer l'enquête** et **Skip survey**. Il laisse les réponses et le bouton **Aperçu** intacts.
+### Étape 2. S’abonner à une seule liste
 
-    https://raw.githubusercontent.com/Noums75/ublock-filtres/main/youtube/skip-surveys.js
+La liste **YouTube et Twitch** contient déjà tous les filtres de la liste **YouTube uniquement**. Choisis **une seule** des deux listes.
 
-### 🟣 Activer VAFT pour Twitch
+1. Depuis GitHub, fais un clic gauche sur le lien de ton choix.
+   - [**Ajouter YouTube uniquement**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2FNoums75%2Fublock-filtres%2Fmain%2Fyoutube%2Fyoutube-filters.txt&title=StreamClean%20uBO%20-%20YouTube)
+   - [**Ajouter YouTube et Twitch**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2FNoums75%2Fublock-filtres%2Fmain%2Ffiltres-complets.txt&title=StreamClean%20uBO%20-%20YouTube%20et%20Twitch)
+2. Dans l’onglet ouvert par uBlock Origin, vérifie que l’adresse de la liste affichée près du bouton **Souscrire** commence par `https://raw.githubusercontent.com/Noums75/ublock-filtres/main/`.
+3. Clique sur **Souscrire**. Tu peux ensuite fermer l’onglet qui affiche les règles de filtrage.
 
-Avec la liste YouTube et Twitch, ajoute l'adresse du script expérimental **VAFT** à `userResourcesLocation`.
+Si le bouton **Souscrire** n’apparaît pas, passe à l’étape 3. La liste est peut-être déjà installée.
 
-    https://raw.githubusercontent.com/Noums75/ublock-filtres/main/twitch/vaft-ublock-origin-corrige.js
+### Étape 3. Vérifier la liste dans le tableau de bord
 
-⚠️ **VAFT est expérimental.** Si Twitch affiche un écran noir ou une erreur, retire l'adresse de VAFT de **userResourcesLocation**, enregistre et recharge le site. Évite d'exécuter plusieurs scripts Twitch simultanément.
-
-Si le script ne s'active pas, vérifie que la liste YouTube et Twitch est cochée dans **Listes de filtres** et que l'adresse VAFT se trouve bien dans `userResourcesLocation`. Actualise la liste, puis recharge Twitch.
-
-À chaque tentative, VAFT se donne 1,5 seconde pour trouver un flux de secours sans publicité, avec un codec compatible et une résolution proche de celle du direct. Si la recherche échoue, VAFT filtre les segments explicitement marqués comme publicitaires. Une coupure reste possible. Si VAFT a dû changer de codec, il recharge le lecteur à la fin de la coupure pour rétablir le codec d'origine.
-
-## 🔗 Si le bouton d'installation ne fonctionne pas
-
-Ouvre **uBlock Origin → Listes de filtres → Importer**, colle l'adresse de la liste complète, puis clique sur **Appliquer**.
-
-    https://raw.githubusercontent.com/Noums75/ublock-filtres/main/filtres-complets.txt
-
-Pour YouTube uniquement, importe cette adresse de la même façon.
-
-    https://raw.githubusercontent.com/Noums75/ublock-filtres/main/youtube/youtube-filters.txt
-
-## ❓ Questions fréquentes
-
-- **J'ai déjà StreamClean.** uBlock Origin actualise les listes automatiquement. Pour appliquer un correctif tout de suite, actualise StreamClean dans **Listes de filtres**, puis recharge le site.
-- **Une enquête YouTube s'affiche.** Vérifie que l'adresse de la ressource YouTube figure dans `userResourcesLocation`. Le script peut agir dès que YouTube propose le bouton **Ignorer l'enquête**.
-- **Comment désinstaller ?** Supprime StreamClean des listes personnalisées. Retire de `userResourcesLocation` les adresses StreamClean que tu avais ajoutées. Si le champ est vide, remets `unset`.
-- **Problème ?** Mets les listes officielles à jour, puis teste en désactivant les filtres personnalisés.
-
----
+1. Clique sur le **bouclier rouge** d’uBlock Origin, dans la barre d’outils ou dans le menu **Extensions** de Firefox.
+2. Clique sur l’icône des **roues dentées** intitulée **Ouvrir le Tableau de bord**. Si elle est masquée, clique sur **Plus** jusqu’à la voir.
+3. Ouvre l’onglet **Listes de filtres**.
+4. Descends jusqu’à **Vos propres listes** et déplie cette rubrique. Tu peux aussi saisir `StreamClean` dans le champ de recherche.
+5. Vérifie que la case **StreamClean uBO - YouTube** ou **StreamClean uBO - YouTube et Twitch** est cochée. Si tu viens de la cocher, clique sur **Appliquer** en haut de la page.
 
 <details>
-<summary>📁 Fichiers, options et crédits</summary>
+<summary><strong>La liste est absente ou le lien ne fonctionne pas ? Importe-la manuellement.</strong></summary>
 
-- [Liste principale YouTube + Twitch](filtres-complets.txt)
-- [Script pour ignorer les enquêtes YouTube](youtube/skip-surveys.js)
-- [Script VAFT corrigé](twitch/vaft-ublock-origin-corrige.js) — ressource externe nécessaire à Twitch.
-- [Filtres optionnels pour masquer les Shorts et les cartes de fin](youtube/youtube-interface-optionnel.txt) — **désactivés par défaut**.
-- [Explications YouTube](youtube/README.md), [licence MIT de VAFT](twitch/LICENSE-MIT.txt) et [scripts de vérification](scripts).
+1. Efface le texte du champ de recherche pour afficher toutes les listes.
+2. Tout en bas de **Listes de filtres**, clique sur **Importer** pour afficher la zone de saisie.
+3. Copie **une seule** des adresses ci-dessous. Sur GitHub, le bouton de copie se trouve à droite du bloc.
 
-Pour lancer les vérifications avec Node.js 22 ou une version plus récente, exécute ces commandes à la racine du dépôt.
+**YouTube uniquement**
+
+```text
+https://raw.githubusercontent.com/Noums75/ublock-filtres/main/youtube/youtube-filters.txt
+```
+
+**YouTube et Twitch**
+
+```text
+https://raw.githubusercontent.com/Noums75/ublock-filtres/main/filtres-complets.txt
+```
+
+4. Colle l’adresse dans **Importer**, puis clique sur **Appliquer** en haut de la page.
+5. Attends la fin du téléchargement et vérifie que la liste apparaît cochée sous **Vos propres listes**.
+
+</details>
+
+**Si tu veux seulement masquer les cartes sponsorisées, tu as terminé.** Recharge les onglets YouTube déjà ouverts. Garde les listes officielles d’uBlock Origin activées et à jour pour les publicités intégrées aux vidéos.
+
+### Étape 4. Copier les adresses des scripts
+
+Les fichiers `.txt` de l’étape 3 vont dans **Listes de filtres**. Les adresses `.js` ci-dessous vont dans **Paramètres avancés** à l’étape 5. Tu n’as aucun fichier à télécharger.
+
+> [!WARNING]
+> Ces scripts exécutent du code sur les sites concernés. N’ajoute que des sources de confiance. Tu peux consulter le [code du script YouTube](youtube/skip-surveys.js) et le [code de VAFT](twitch/vaft-ublock-origin-corrige.js) avant de les activer.
+
+**Copie un seul bloc** avec le bouton de copie à droite de l’adresse. Pour activer les deux scripts en une fois, utilise directement le [troisième bloc](#activer-les-deux-scripts).
+
+#### Ignorer les enquêtes dans le lecteur YouTube
+
+Ce script fonctionne avec les deux listes. Il attend que le lecteur propose de fermer ou d’ignorer l’enquête, sans choisir de réponse.
+
+```text
+https://raw.githubusercontent.com/Noums75/ublock-filtres/main/youtube/skip-surveys.js
+```
+
+#### Limiter les coupures sur Twitch
+
+VAFT nécessite la liste **YouTube et Twitch**. Si tu utilises déjà un autre script de filtrage sur Twitch, désactive-le avant d’essayer VAFT.
+
+```text
+https://raw.githubusercontent.com/Noums75/ublock-filtres/main/twitch/vaft-ublock-origin-corrige.js
+```
+
+#### Activer les deux scripts
+
+Choisis la liste **YouTube et Twitch**. Les deux adresses ci-dessous sont séparées par un espace, sur une seule ligne.
+
+```text
+https://raw.githubusercontent.com/Noums75/ublock-filtres/main/youtube/skip-surveys.js https://raw.githubusercontent.com/Noums75/ublock-filtres/main/twitch/vaft-ublock-origin-corrige.js
+```
+
+### Étape 5. Ajouter les scripts dans les paramètres avancés
+
+1. Retourne dans le **Tableau de bord** d’uBlock Origin et ouvre l’onglet **Paramètres**.
+2. Descends jusqu’à la rubrique **Avancé**.
+3. Coche **Je suis un utilisateur/une utilisatrice avancé(e)**.
+4. Clique sur la **roue dentée à côté de cette option**. L’éditeur **Paramètres avancés** s’ouvre.
+5. Clique dans l’éditeur, puis appuie sur **Ctrl + F** sous Windows ou Linux, ou **⌘ + F** sur Mac.
+6. Tape `userResourcesLocation` dans la recherche, puis appuie sur **Échap** pour la fermer. Si tu préfères faire défiler le texte, la ligne se trouve vers la fin de la liste. Sa valeur par défaut est `unset`.
+
+```text
+userResourcesLocation unset
+```
+
+7. Garde le nom `userResourcesLocation` et l’espace qui le suit. Modifie uniquement la partie à droite.
+   - Si tu vois `unset`, double-clique sur **ce mot uniquement**. Colle le bloc copié à l’étape 4 avec **Ctrl + V** ou **⌘ + V** sur Mac.
+   - Si des adresses sont déjà présentes, conserve-les. Place le curseur à la fin de la ligne, ajoute **un espace**, puis colle uniquement les adresses manquantes.
+8. Vérifie que toutes les adresses sont sur **une seule ligne**, sans virgule, sans guillemets et sans `unset`.
+9. Clique sur **Appliquer** en haut de l’éditeur, puis retourne dans l’onglet du tableau de bord.
+
+<details>
+<summary><strong>Exemple de ligne complète avec les deux scripts</strong></summary>
+
+```text
+userResourcesLocation https://raw.githubusercontent.com/Noums75/ublock-filtres/main/youtube/skip-surveys.js https://raw.githubusercontent.com/Noums75/ublock-filtres/main/twitch/vaft-ublock-origin-corrige.js
+```
+
+Si tu avais déjà ajouté d’autres scripts, leurs adresses doivent aussi rester sur cette ligne. Ne répète pas le nom du paramètre.
+
+</details>
+
+### Étape 6. Actualiser et vérifier le résultat
+
+1. Dans **Listes de filtres**, retrouve ta liste StreamClean sous **Vos propres listes**.
+2. Survole la ligne et clique sur la petite **horloge** pour forcer la mise à jour. Si la liste est signalée comme obsolète, clique sur **Mettre à jour maintenant**.
+3. Attends la fin de la mise à jour, puis recharge les onglets YouTube et Twitch déjà ouverts.
+4. Vérifie le comportement du lecteur quand une enquête ou une coupure se présente.
+
+| Sur le site | Ce que tu peux observer |
+| --- | --- |
+| YouTube | Dès qu’un bouton reconnu comme **Ignorer l’enquête** ou **Skip survey** devient disponible, le script clique dessus. |
+| Twitch | Pendant une coupure, VAFT peut afficher **Blocking ads** ou **Blocking midroll ads** en haut à gauche du lecteur. Le message disparaît à la reprise du direct. |
+
+En dehors des coupures, VAFT n’affiche aucun bandeau.
+
+## 3. FAQ
+
+### Je vois encore des publicités sur YouTube. Que vérifier ?
+
+Si ce sont des **cartes sponsorisées**, vérifie que la liste est cochée et que l’option **Utiliser en plus les règles esthétiques** est activée dans **Listes de filtres**. Sur YouTube, ouvre le panneau d’uBlock Origin et vérifie aussi que le filtrage est actif pour ce site.
+
+Pour les **publicités avant ou pendant une vidéo**, garde les listes officielles d’uBlock Origin à jour, notamment **uBlock filters – Quick fixes**. StreamClean cible surtout les emplacements publicitaires de la page et les enquêtes du lecteur.
+
+### Pourquoi l’enquête reste-t-elle à l’écran ?
+
+Le script agit dès que le bouton permettant d’ignorer l’enquête est visible et actif. Si le bouton reste affiché, vérifie que `skip-surveys.js` figure dans `userResourcesLocation`, puis reprends [l’étape 6](#étape-6-actualiser-et-vérifier-le-résultat).
+
+### Twitch affiche un écran noir ou le direct se fige. Que faire ?
+
+1. Rouvre [les paramètres avancés](#étape-5-ajouter-les-scripts-dans-les-paramètres-avancés).
+2. Retire uniquement l’adresse qui se termine par `vaft-ublock-origin-corrige.js`. Si aucune autre adresse ne reste, remets `unset`.
+3. Clique sur **Appliquer** et recharge Twitch.
+4. Si le direct reprend, vérifie qu’aucun autre script Twitch ne fonctionne en même temps avant de réessayer VAFT.
+
+VAFT est expérimental. À chaque tentative, il cherche pendant 1,5 seconde un flux de secours compatible. En l’absence de secours, il filtre les segments identifiés comme publicitaires. Une interruption reste possible.
+
+### Comment passer de YouTube uniquement à YouTube et Twitch ?
+
+Dans **Listes de filtres → Vos propres listes**, décoche **StreamClean uBO - YouTube** et clique sur **Appliquer**. Ajoute la liste complète à [l’étape 2](#étape-2-sabonner-à-une-seule-liste), puis suis les [étapes 4 à 6](#étape-4-copier-les-adresses-des-scripts) pour activer VAFT. Si le script YouTube est déjà configuré, garde son adresse.
+
+### Puis-je aussi masquer les Shorts et les cartes de fin ?
+
+Oui. Cette [liste facultative](youtube/youtube-interface-optionnel.txt) masque les sections de Shorts et les cartes de fin. Elle peut compléter l’une des deux listes principales. Dans **Listes de filtres → Importer**, colle l’adresse ci-dessous et clique sur **Appliquer**.
+
+```text
+https://raw.githubusercontent.com/Noums75/ublock-filtres/main/youtube/youtube-interface-optionnel.txt
+```
+
+### Comment recevoir les mises à jour ?
+
+Dans **Listes de filtres**, laisse cochée l’option **Mettre à jour les listes de filtres sélectionnées automatiquement**. Pour récupérer un correctif sans attendre, utilise l’horloge décrite à [l’étape 6](#étape-6-actualiser-et-vérifier-le-résultat). Tu peux conserver les mêmes adresses.
+
+### Comment désinstaller StreamClean sans perdre mes autres réglages ?
+
+1. Dans **Listes de filtres → Vos propres listes**, clique sur la **corbeille** de chaque liste StreamClean installée, y compris la liste facultative si tu l’utilises.
+2. Clique sur **Appliquer**.
+3. Si tu as ajouté des scripts, retourne dans **Paramètres avancés** et retire uniquement les adresses StreamClean de `userResourcesLocation`. S’il n’en reste aucune, remets `unset`, puis clique sur **Appliquer**.
+4. Si tu avais activé le mode avancé uniquement pour StreamClean, tu peux maintenant le décocher. Recharge les sites concernés.
+
+### Comment signaler un problème ?
+
+[Ouvre un ticket sur GitHub](https://github.com/Noums75/ublock-filtres/issues/new) en précisant le navigateur, la version d’uBlock Origin, la liste et les scripts utilisés. Décris les étapes qui déclenchent le problème et ce que tu vois à l’écran. Masque les informations personnelles et les jetons de connexion avant de joindre une capture.
+
+<details>
+<summary><strong>Comment vérifier les fichiers du dépôt ?</strong></summary>
+
+Avec Node.js 22 ou une version plus récente, exécute ces commandes à la racine du dépôt.
 
 ```sh
 node scripts/check-vaft.mjs
@@ -77,10 +211,17 @@ node scripts/check-runtime.mjs
 node scripts/check-install.mjs
 ```
 
-Les tests vérifient le format des ressources uBlock Origin et les liens d'installation. Ils simulent les enquêtes YouTube, les coupures Twitch, les requêtes lentes ou annulées et les changements de chaîne. Les deux scripts ont aussi été essayés dans Chromium avec des lecteurs de test. Le comportement sur les sites réels reste à vérifier.
+Ces vérifications contrôlent le format des ressources et les liens d’installation. Elles simulent les clics dans le lecteur YouTube et la lecture sur Twitch. Les essais sur des lecteurs de test dans Chromium ne garantissent pas le même résultat sur les sites réels.
 
-Dans les fichiers de script, **une ligne vide marque la fin de la ressource** pour uBlock Origin. Garde le code sur des lignes non vides dès l'en-tête.
-
-Ce projet n'est affilié ni à YouTube, ni à Twitch, ni à uBlock Origin. Le script Twitch provient de [TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions), avec ses notices de licence MIT conservées. Les anciennes URL des fichiers séparés sont préservées pour la compatibilité.
+Si tu modifies un script, évite toute ligne vide après son en-tête. Pour uBlock Origin, elle marque la fin de la ressource.
 
 </details>
+
+## 4. Crédits
+
+- **[Noums75](https://github.com/Noums75)** — maintenance de [StreamClean uBO](https://github.com/Noums75/ublock-filtres), [filtres YouTube](youtube/youtube-filters.txt), [script pour les enquêtes](youtube/skip-surveys.js) et adaptation de [VAFT](twitch/vaft-ublock-origin-corrige.js).
+- **[Raymond Hill et les contributeurs d’uBlock Origin](https://github.com/gorhill/uBlock)** — développement de l’extension et [documentation officielle](https://github.com/gorhill/uBlock/wiki).
+- **[pixeltris et les contributeurs de TwitchAdSolutions](https://github.com/pixeltris/TwitchAdSolutions)** — [script VAFT d’origine](https://github.com/pixeltris/TwitchAdSolutions/blob/f8f86706daf90daa534b26bce5b2f01238667d5f/vaft/vaft-ublock-origin.js), distribué sous [licence MIT](twitch/LICENSE-MIT.txt).
+- **saucettv et les contributeurs de VideoAdBlockForTwitch** — code de gestion de la lecture en arrière-plan repris dans VAFT.
+
+StreamClean uBO est un projet indépendant, sans affiliation avec YouTube, Twitch ou uBlock Origin.
