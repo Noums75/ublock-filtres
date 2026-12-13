@@ -1,4 +1,4 @@
-twitch-videoad.js text/javascript
+/// twitch-videoad.js
 /*
  * MIT License
  * 

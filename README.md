@@ -1,10 +1,12 @@
 # ✨ StreamClean uBO
 
-[Description](#1-description) · [Installation pas à pas](#2-installation-pas-à-pas) · [FAQ](#3-faq) · [Crédits](#4-crédits)
+[Description](#1-description) · [Brave avec uBlock Origin Lite](#brave-avec-ublock-origin-lite) · [Firefox avec uBlock Origin complet](#2-installation-pas-à-pas) · [FAQ](#3-faq) · [Crédits](#4-crédits)
 
 ## 1. Description
 
-**StreamClean uBO** est un ensemble de filtres et de scripts pour **uBlock Origin**. Sur YouTube, il masque les cartes sponsorisées de l’accueil et des résultats de recherche. Il peut aussi ignorer les enquêtes du lecteur. Sur Twitch, le script expérimental **VAFT** cherche à maintenir la lecture pendant les coupures publicitaires.
+**StreamClean uBO** est un ensemble de filtres et de scripts pour **uBlock Origin complet** et **Brave avec uBlock Origin Lite**. Sur YouTube, il masque les cartes sponsorisées de l’accueil et des résultats de recherche. Il peut aussi ignorer les enquêtes du lecteur. Sur Twitch, le script expérimental **VAFT** cherche à maintenir la lecture pendant les coupures publicitaires.
+
+Pour uBlock Origin complet, choisis la liste et les scripts selon tes besoins.
 
 | Ce que tu veux faire | Liste à choisir | Script à ajouter |
 | --- | --- | --- |
@@ -13,10 +15,45 @@
 | Masquer les cartes et limiter les coupures sur Twitch | YouTube et Twitch | VAFT |
 | Activer les trois fonctions | YouTube et Twitch | YouTube et VAFT |
 
-> [!IMPORTANT]
-> Ce guide utilise **Firefox sur ordinateur** et la version complète de **uBlock Origin**. StreamClean ne fonctionne pas avec uBlock Origin Lite, les applications mobiles YouTube ou Twitch, ni les applications sur téléviseur. Certaines publicités peuvent encore s’afficher.
+StreamClean fonctionne dans les navigateurs de bureau. Certaines publicités intégrées aux vidéos peuvent encore s’afficher.
+
+## Brave avec uBlock Origin Lite
+
+### Masquer les cartes sponsorisées sur YouTube
+
+1. Installe [uBlock Origin Lite](https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh) si nécessaire. Sur YouTube, ouvre l'extension, choisis le mode **Optimal** ou **Complet** et autorise l'accès au site si Brave le demande.
+2. Copie tout le texte de [youtube-lite.txt](youtube/youtube-lite.txt). Sur GitHub, utilise le bouton de copie du contenu brut.
+3. Dans le tableau de bord de Lite (roue dentée), ouvre **Filtres personnalisés → Importer / Exporter**, colle le texte et clique sur **Ajouter**. Recharge YouTube.
+
+Tu peux t'arrêter ici pour les cartes sponsorisées. Le collage direct fonctionne sans autoriser les scripts utilisateur dans Lite. L'import par URL dans **Listes de filtres** exige cette autorisation pour appliquer les règles visuelles.
+
+### Ignorer les enquêtes YouTube ou activer VAFT sur Twitch
+
+Ces deux scripts sont facultatifs et indépendants. Lite ne propose pas le réglage `userResourcesLocation` d'uBlock Origin complet. **Les boucliers de Brave exécutent les scripts** avec Lite actif. Garde les boucliers activés sur les sites concernés. Le mode **Standard** suffit.
+
+1. Ouvre `brave://settings/shields/filters` dans la barre d'adresse et active le **mode développeur** de cette page.
+2. Sous **Scriptlets personnalisés**, clique sur **Ajouter un nouveau scriptlet**. Saisis le nom indiqué ci-dessous. Brave ajoute déjà `user-` et `.js`.
+3. Vérifie le fichier correspondant, copie **tout son contenu** dans le champ **Contenu**, puis clique sur **Enregistrer**. Répète l'opération pour le second script si tu le souhaites.
+
+| Fonction | Nom à saisir | Fichier à copier |
+| --- | --- | --- |
+| Cliquer sur « Ignorer l'enquête » dès que le bouton est disponible | `streamclean-skip-surveys` | [skip-surveys.js](youtube/skip-surveys.js) |
+| Limiter les coupures Twitch (VAFT expérimental) | `twitch-videoad` | [vaft-ublock-origin-corrige.js](twitch/vaft-ublock-origin-corrige.js) |
+
+Dans **Créer des filtres personnalisés** sur la même page de Brave, ajoute uniquement les lignes des scripts installés à la suite de tes règles existantes.
+
+```text
+youtube.com##+js(user-streamclean-skip-surveys)
+twitch.tv##+js(user-twitch-videoad)
+```
+
+Clique sur **Enregistrer les modifications**, puis recharge les onglets concernés. Évite de cumuler plusieurs scripts Twitch. En cas d'écran noir, retire la ligne Twitch, enregistre et recharge le site.
+
+**Mise à jour et retrait.** Les copies locales se mettent à jour manuellement. Dans Lite, retire uniquement les règles StreamClean des **Filtres personnalisés** avant de réimporter la liste. Dans Brave, modifie le contenu du scriptlet existant pour le mettre à jour. Pour le désinstaller, retire sa ligne d'activation et supprime le scriptlet.
 
 ## 2. Installation pas à pas
+
+Ces étapes concernent **Firefox sur ordinateur** et la version complète de **uBlock Origin**.
 
 Garde ce guide ouvert dans un onglet pour pouvoir copier les adresses. **Les étapes 1 à 3 suffisent pour masquer les cartes sponsorisées.** Si ta liste est déjà installée, passe directement à [l’étape 4](#étape-4-copier-les-adresses-des-scripts) pour ignorer les enquêtes YouTube ou activer VAFT sur Twitch.
 

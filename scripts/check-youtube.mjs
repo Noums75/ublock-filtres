@@ -14,7 +14,9 @@ const twitch = activeRules(read('../twitch/twitch-filters.txt'));
 const combined = activeRules(read('../filtres-complets.txt'));
 const surveyRule = 'youtube.com##+js(streamclean-skip-surveys)';
 const cosmetics = youtube.filter(rule => rule !== surveyRule);
+const lite = activeRules(read('../youtube/youtube-lite.txt'));
 
+assert.deepEqual(lite, cosmetics, 'Lite doit reprendre uniquement les règles cosmétiques YouTube');
 assert.ok(cosmetics.length >= 6 && cosmetics.length <= 20, 'Nombre de règles non prévu');
 assert.ok(optional.length >= 2 && optional.length <= 10, 'Liste optionnelle incomplète');
 assert.equal(new Set(youtube).size, youtube.length, 'Doublons YouTube');

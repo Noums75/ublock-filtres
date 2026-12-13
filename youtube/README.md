@@ -1,6 +1,12 @@
 # YouTube — StreamClean uBO
 
-Pour installer les filtres, choisis un abonnement dans le **[guide d'installation](../README.md)**.
+## Brave avec uBlock Origin Lite
+
+Importe le contenu de [youtube-lite.txt](youtube-lite.txt) dans **Filtres personnalisés → Importer / Exporter** de Lite. Le [guide Brave avec Lite](../README.md#brave-avec-ublock-origin-lite) explique aussi comment activer le script d’enquête dans les boucliers de Brave.
+
+## uBlock Origin complet
+
+Pour installer les filtres, choisis un abonnement dans le [guide Firefox](../README.md#2-installation-pas-à-pas).
 
 Les règles de [youtube-filters.txt](youtube-filters.txt) figurent déjà dans [la liste commune](../filtres-complets.txt). **Abonne-toi à une seule des deux listes.**
 

@@ -5,11 +5,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Script, createContext } from 'node:vm';
 
 const source = readFileSync(new URL('../twitch/vaft-ublock-origin-corrige.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-const header = 'twitch-videoad.js text/javascript\n';
+const header = '/// twitch-videoad.js\n';
 assert.ok(source.startsWith(header), 'En-tête uBlock Origin invalide');
 // Comme uBlock Origin, arrêter la lecture de la ressource à la première ligne vide.
 const [resource] = source.split(/\n[ \t]*\n/, 1);
-const scriptlet = new Script(resource.slice(header.length), { filename: 'vaft-ublock-origin-corrige.js' });
+const scriptlet = new Script(resource, { filename: 'vaft-ublock-origin-corrige.js' });
 
 const gql = 'https://gql.twitch.tv/gql';
 const masterUrl = 'https://usher.ttvnw.net/api/v2/channel/hls/fixture.m3u8';
